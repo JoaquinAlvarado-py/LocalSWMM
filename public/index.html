@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://api.mapbox.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com https://maps.googleapis.com https://*.googleapis.com https://*.gstatic.com https://maps.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://api.mapbox.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://api.mapbox.com https://portal.opentopography.org https://epsg.io https://*.tile.openstreetmap.org https://maps.googleapis.com https://*.googleapis.com https://*.google.com https://*.gstatic.com https:; frame-src 'self' blob: https: https://*.google.com https://*.googleapis.com https://*.mapbox.com; child-src 'self' blob: https: https://*.google.com https://*.googleapis.com https://*.mapbox.com; worker-src 'self' blob: https:; object-src 'none';">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://api.mapbox.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com https://maps.googleapis.com https://*.googleapis.com https://*.gstatic.com https://maps.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://api.mapbox.com https://cdn.jsdelivr.net; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://api.mapbox.com https://portal.opentopography.org https://epsg.io https://*.tile.openstreetmap.org https://maps.googleapis.com https://*.googleapis.com https://*.google.com https://*.gstatic.com https:; frame-src 'self' blob: https: https://*.google.com https://*.googleapis.com https://*.mapbox.com; child-src 'self' blob: https: https://*.google.com https://*.googleapis.com https://*.mapbox.com; worker-src 'self' blob: https:; object-src 'none';">
     <script src="coi-serviceworker.js"></script>
     <script>
         if (window.location.hostname === 'docs.swmm6.is-local.org' && (window.location.pathname === '/' || window.location.pathname === '')) {
@@ -16,12 +16,32 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <!-- Mapbox GL JS CSS -->
-    <link href="https://api.mapbox.com/mapbox-gl-js/v3.1.2/mapbox-gl.css" rel="stylesheet" crossorigin="anonymous" />
+    <script src="config.js"></script>
+    <script>
+        const useMapLibre = typeof CONFIG === 'undefined' || !CONFIG.MAPBOX_ACCESS_TOKEN;
+        const mapLibrary = useMapLibre
+            ? 'https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.2/dist/maplibre-gl'
+            : 'https://api.mapbox.com/mapbox-gl-js/v3.1.2/mapbox-gl';
+        document.write('<link rel="stylesheet" crossorigin="anonymous" href="' + mapLibrary + '.css">');
+    </script>
     <!-- Local Stylesheet -->
-    <link rel="stylesheet" href="styles.css?v=4">
+    <link rel="stylesheet" href="styles.css?v=6">
+    <link rel="stylesheet" href="chile.css?v=2">
     <!-- Warm the HTTP cache for the simulation engine binary (fetched by simWorker.js) -->
-    <link rel="preload" href="swmm6wasm.wasm?v=dev" as="fetch" type="application/wasm" crossorigin="anonymous">
+    <script src="build-version.js"></script>
+    <script>
+        {
+            const stamp = typeof BUILD_STAMP !== 'undefined' && BUILD_STAMP !== 'dev' ? BUILD_STAMP : 'ec79ccb5';
+            const preload = document.createElement('link');
+            preload.rel = 'preload';
+            preload.as = 'fetch';
+            preload.type = 'application/wasm';
+            preload.crossOrigin = 'anonymous';
+            preload.href = 'swmm6wasm.wasm?v=' + encodeURIComponent(stamp);
+            document.head.appendChild(preload);
+        }
+    </script>
+    <link rel="stylesheet" href="surface.css?v=2">
 </head>
 <body>
     <div id="app-grid">
@@ -66,6 +86,8 @@
             </div>
 
             <div class="tb-group tb-group-right">
+                <button id="btn-mesh2d-toolbar" class="tb-btn" title="Generar malla y editar opciones 2D y acoplamientos">Malla 2D</button>
+                <button id="btn-surface" class="tb-btn" title="Abrir una malla 2D o un modelo acoplado">Visor 2D</button>
                 <button id="btn-options" class="tb-btn" title="Simulation Options">
                     <svg viewBox="0 0 24 24" width="14" height="14" style="vertical-align:middle;margin-right:4px;"><path fill="currentColor" d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
                     Options
@@ -147,6 +169,142 @@
         <!-- MAP -->
         <main id="map-container">
             <div id="map"></div>
+            <button type="button" id="cl-toggle" class="btn-map-settings-toggle" aria-controls="cl-panel" aria-expanded="false" title="Infraestructura Chile">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg> Chile
+            </button>
+            <aside id="cl-panel" lang="es" aria-label="Infraestructura Chile" hidden>
+                <header><div><strong>Infraestructura Chile</strong><small>Redes de aguas lluvias · DOH / MOP</small></div>
+                    <button id="cl-close" aria-label="Cerrar panel">×</button>
+                </header>
+                <div id="cl-content">
+                    <section id="cl-browser">
+                        <div class="cl-row"><button id="cl-pilot">Probar Pedro Lagos</button><button id="cl-serena">La Serena</button></div>
+                        <details open id="cl-layers">
+                            <summary>Capas de referencia</summary>
+                            <div id="cl-lines">
+                                <label><input type="checkbox" value="e" checked><i></i>Colectores existentes</label>
+                                <label><input type="checkbox" value="p" checked><i></i>Colectores proyectados</label>
+                                <label><input type="checkbox" value="u"><i></i>Sin información de estado</label>
+                            </div>
+                            <label><input type="checkbox" id="cl-show-basins"><i class="cl-basin-key"></i>Subáreas tributarias · SIALL</label>
+                            <small id="cl-basin-info" role="status"></small>
+                            <small>SIALL y SIALL_SC · Cobertura parcial. Los trazos finos corresponden a SIALL_SC.</small>
+                            <div id="cl-remote">
+                                <label><input type="checkbox" data-layer="2" data-sc="2">Cámaras de inspección</label>
+                                <label><input type="checkbox" data-layer="3" data-sc="0">Sumideros</label>
+                                <label><input type="checkbox" data-layer="1" data-sc="1">Descargas</label>
+                                <label><input type="checkbox" data-layer="13" data-min="12" data-max="14">Áreas tributarias mayores</label>
+                                <label><input type="checkbox" data-layer="10" data-min="14">Puntos históricos de inundación</label>
+                                <label><input type="checkbox" data-layer="14" data-min="6" data-max="11">Zonas de planes maestros</label>
+                            </div>
+                            <small>Estas seis capas consultan al MOP en línea y envían la extensión de la vista. Solo se usan como referencia.</small>
+                        </details>
+                        <div id="cl-count" role="status"></div>
+                        <small id="cl-remote-info" role="status"></small>
+                    </section>
+                    <section id="cl-zone">
+                        <h3>Crear modelo desde zona</h3>
+                        <div class="cl-row"><button id="cl-draw" class="cl-action">Dibujar polígono</button><button id="cl-clear" hidden>Limpiar</button></div>
+                        <div id="cl-drawing" hidden>
+                            <p id="cl-guide"></p>
+                            <div class="cl-row"><button id="cl-undo">Deshacer punto</button><button id="cl-finish" class="cl-action">Cerrar zona</button></div>
+                        </div>
+                        <p role="status" id="cl-message"></p>
+                        <div id="cl-review" hidden>
+                            <label>Red conectada<select id="cl-group"></select></label>
+                            <p id="cl-study"></p>
+                            <div class="cl-row"><button id="cl-fit">Ver red</button><button id="cl-download">Exportar GeoJSON</button></div>
+                            <div id="cl-stats"></div>
+                            <div id="cl-issues" class="cl-note" hidden></div>
+                            <form id="cl-form" hidden>
+                                <p id="cl-warnings" class="cl-note"></p>
+                                <details id="cl-parameters">
+                                    <summary>Parámetros y descarga</summary>
+                                    <div class="cl-grid">
+                                        <label>Recubrimiento (m)<input id="cl-cover" type="number" required min="0.01" step="any" value="1"></label>
+                                        <label>Manning faltante<input id="cl-rough" type="number" required min="0.001" step="any" value="0.013"></label>
+                                        <label>Salida inferida<select id="cl-boundary"><option value="free">Libre</option><option value="fixed">Nivel fijo</option></select></label>
+                                        <label>Tirante (m)<input id="cl-depth" type="number" required min="0" step="any" value="0.4" disabled></label>
+                                    </div>
+                                    <small>El tirante se mide sobre el radier de S1. Se supone que el extremo final descarga al receptor. Verifica su ubicación y nivel.</small>
+                                </details>
+                                <label>Aporte al modelo<select id="cl-mode">
+                                    <option value="flow">Pulso sintético por cabecera</option>
+                                    <option value="basins">Lluvia · Subcuencas SIALL</option>
+                                    <option value="rain">Lluvia · Polígono como subcuenca</option>
+                                </select></label>
+                                <fieldset id="cl-flow">
+                                    <label>Caudal punta por cabecera (L/s)<input id="cl-peak" type="number" required min="0.001" step="any" value="15"></label>
+                                    <small>Pulso triangular de 5 a 35 min, con punta en el minuto 20. Simulación de una hora.</small>
+                                </fieldset>
+                                <fieldset id="cl-rain" hidden disabled>
+                                    <fieldset id="cl-basin-editor" hidden disabled>
+                                        <h3>Subcuencas de la zona</h3>
+                                        <p id="cl-basin-status" role="status"></p>
+                                        <div id="cl-basin-list" hidden>
+                                            <small>Se proponen polígonos completos con centro en la zona y un único nodo dentro o a 5 m del borde. Las conexiones son estimadas. Verifica si hay otras redes cercanas.</small>
+                                            <div class="cl-row">
+                                                <button type="button" id="cl-suggest">Usar sugeridas</button>
+                                                <button type="button" id="cl-exclude">Quitar todas</button>
+                                            </div>
+                                            <label>Revisar subárea<select id="cl-basin"></select></label>
+                                            <div class="cl-row">
+                                                <button type="button" id="cl-prev" aria-label="Subárea anterior">Anterior</button>
+                                                <button type="button" id="cl-locate">Ver en mapa</button>
+                                                <button type="button" id="cl-next" aria-label="Subárea siguiente">Siguiente</button>
+                                            </div>
+                                            <p id="cl-basin-detail"></p>
+                                            <label>Asignación de esta subárea<select id="cl-basin-outlet"></select></label>
+                                            <small>Haz clic en un polígono para revisarlo en naranjo. Las subáreas incluidas aparecen en azul y las excluidas en gris. El punto azul indica el receptor elegido.</small>
+                                            <details>
+                                                <summary>Parámetros hidrológicos</summary>
+                                                <label class="cl-check"><input type="checkbox" id="cl-use-slope" checked>Usar pendiente SIALL en grados convertida a %</label>
+                                                <label class="cl-check"><input type="checkbox" id="cl-use-imperv" checked>Usar impermeabilidad SIALL en %</label>
+                                                <small>Valores para datos faltantes o parámetros desactivados</small>
+                                                <div class="cl-grid">
+                                                    <label>Pendiente (%)<input id="cl-fallback-slope" type="number" min="0.001" step="any" required value="1"></label>
+                                                    <label>Impermeable (%)<input id="cl-fallback-imperv" type="number" min="0" max="100" step="any" required value="55"></label>
+                                                </div>
+                                                <small>Ancho inicial estimado con la raíz del área en m². Puedes editar cada subcuenca después de crear el modelo.</small>
+                                            </details>
+                                        </div>
+                                    </fieldset>
+                                    <h3>Tormenta de 1 h · MDU / Bell</h3>
+                                    <div class="cl-grid">
+                                        <label>Retorno (años)<input id="cl-period" required type="number" min="1" step="any" placeholder="Ej. 10"></label>
+                                        <label>P60 (mm)<input id="cl-p60" required type="number" min="0.01" step="any" placeholder="IDF local"></label>
+                                    </div>
+                                    <label>Distribución de los 12 bloques<select id="cl-order"><option value="center">Alternados al centro</option><option value="start">Máximo al inicio</option><option value="end">Máximo al final</option></select></label>
+                                    <small>Ingresa la precipitación de 60 min para el retorno elegido según tu estudio local. Bell simplificado, intervalos de 5 min. <a href="https://doh.mop.gob.cl/manual-de-drenaje-urbano/" target="_blank" rel="noopener">MDU 2013, 4.3.1.3 y 4.3.1.4</a>.</small>
+                                    <fieldset id="cl-single">
+                                    <p id="cl-area"></p>
+                                    <label>Nodo receptor<select id="cl-outlet" required></select></label>
+                                    <div class="cl-grid">
+                                        <label>Ancho (m)<input id="cl-width" required type="number" min="0.01" step="any"></label>
+                                        <label>Pendiente (%)<input id="cl-slope" required type="number" min="0.001" step="any" value="1"></label>
+                                        <label>Impermeable (%)<input id="cl-imperv" required type="number" min="0" max="100" step="any" value="55"></label>
+                                    </div>
+                                    <small>Se usa el polígono como única subcuenca.</small>
+                                    </fieldset>
+                                    <small>Sin aportes externos. Horton supuesto de 50 a 5 mm/h, decaimiento 4/h, secado 7 días. Se simulan 3 h. Ajusta las propiedades antes de diseñar.</small>
+                                </fieldset>
+                                <label class="cl-check"><input id="cl-ack" required type="checkbox">Acepto los supuestos para una simulación preliminar sin calibrar.</label>
+                                <div class="cl-row"><button type="submit">Crear modelo</button><button type="submit" value="run" class="cl-action">Crear y ejecutar</button></div>
+                                <p id="cl-form-error" role="alert"></p>
+                            </form>
+                        </div>
+                    </section>
+                    <section id="cl-results" hidden>
+                        <h3>Comparar alternativas</h3>
+                        <p id="cl-result-info"></p>
+                        <div id="cl-values"></div>
+                        <button id="cl-save-base" hidden>Fijar como referencia</button>
+                    </section>
+                    <footer>Fuente · Dirección de Obras Hidráulicas, MOP Chile
+                        <a target="_blank" rel="noopener" href="https://rest-sit.mop.gob.cl/arcgis/rest/services/DOH/SIALL/MapServer/6">SIALL</a> · <a target="_blank" rel="noopener" href="https://rest-sit.mop.gob.cl/arcgis/rest/services/DOH/SIALL_SC/MapServer/3">SIALL_SC</a>
+                    </footer>
+                </div>
+            </aside>
 
             <!-- OSM Search -->
             <div id="osm-search">
@@ -173,6 +331,7 @@
                     <button id="btn-close-map-settings" class="ms-close-btn" title="Close">&times;</button>
                 </div>
 
+                <button id="cl-settings" type="button" aria-controls="cl-panel">Infraestructura Chile <span>SIALL ›</span></button>
                 <!-- Basemap (collapsed by default) -->
                 <div class="ms-section" data-ms-expanded="false">
                     <button class="ms-section-header" type="button">
@@ -204,23 +363,33 @@
                         <span>Network Layers</span>
                     </button>
                     <div class="ms-section-body ms-collapsed">
-                        <div class="ms-toggle-list">
-                            <div class="ms-toggle-row">
-                                <span class="ms-toggle-label">Nodes</span>
-                                <button id="btn-toggle-nodes" class="ms-switch toggled" title="Toggle Nodes"></button>
-                            </div>
-                            <div class="ms-toggle-row">
-                                <span class="ms-toggle-label">Links</span>
-                                <button id="btn-toggle-links" class="ms-switch toggled" title="Toggle Links"></button>
-                            </div>
-                            <div class="ms-toggle-row">
-                                <span class="ms-toggle-label">Subcatchments</span>
-                                <button id="btn-toggle-subcatchments" class="ms-switch toggled" title="Toggle Subcatchments"></button>
-                            </div>
-                            <div class="ms-toggle-row">
-                                <span class="ms-toggle-label">Labels</span>
-                                <button id="btn-toggle-labels" class="ms-switch toggled" title="Toggle Labels"></button>
-                            </div>
+                        <!-- styleable layers: visibility + color + dim -->
+                        <div class="ov-layer-row">
+                            <button id="btn-toggle-nodes" class="ms-switch toggled" title="Toggle Nodes"></button>
+                            <input type="color" id="style-nodes-color" value="#1565c0" title="Node color (replaces type colors while set)">
+                            <div class="ov-layer-info"><div class="ov-layer-name">Nodes</div></div>
+                            <input type="range" id="style-nodes-dim" min="0.1" max="1" step="0.05" value="1" title="Opacity (dim)">
+                        </div>
+                        <div class="ov-layer-row">
+                            <button id="btn-toggle-links" class="ms-switch toggled" title="Toggle Links"></button>
+                            <input type="color" id="style-links-color" value="#455a64" title="Link color (replaces type colors while set)">
+                            <div class="ov-layer-info"><div class="ov-layer-name">Links</div></div>
+                            <input type="range" id="style-links-dim" min="0.1" max="1" step="0.05" value="1" title="Opacity (dim)">
+                        </div>
+                        <div class="ov-layer-row">
+                            <button id="btn-toggle-subcatchments" class="ms-switch toggled" title="Toggle Subcatchments"></button>
+                            <input type="color" id="style-subs-color" value="#66bb6a" title="Subcatchment color">
+                            <div class="ov-layer-info"><div class="ov-layer-name">Subcatchments</div></div>
+                            <input type="range" id="style-subs-dim" min="0.1" max="1" step="0.05" value="1" title="Opacity (dim)">
+                        </div>
+                        <div class="ov-layer-row">
+                            <button id="btn-toggle-labels" class="ms-switch toggled" title="Toggle Labels"></button>
+                            <input type="color" id="style-labels-color" value="#1f2933" title="Label color">
+                            <div class="ov-layer-info"><div class="ov-layer-name">Labels</div></div>
+                            <input type="range" id="style-labels-dim" min="0.1" max="1" step="0.05" value="1" title="Opacity (dim)">
+                        </div>
+                        <!-- display-only toggles (color/dim not applicable) -->
+                        <div class="ms-toggle-list" style="margin-top:6px;">
                             <div class="ms-toggle-row">
                                 <span class="ms-toggle-label">3D View</span>
                                 <button id="btn-toggle-3d" class="ms-switch" title="Toggle 3D terrain &amp; buildings"></button>
@@ -234,14 +403,22 @@
                                 <button id="btn-toggle-warnings" class="ms-switch toggled" title="Toggle Warnings"></button>
                             </div>
                             <div class="ms-toggle-row">
-                                <span class="ms-toggle-label">Land Cover</span>
-                                <button id="btn-toggle-landcover" class="ms-switch" title="Toggle Land Cover"></button>
-                            </div>
-                            <div class="ms-toggle-row">
                                 <span class="ms-toggle-label">Hover Info Cards</span>
                                 <button id="btn-toggle-hoverstats" class="ms-switch toggled" title="Toggle object hover status popups"></button>
                             </div>
                         </div>
+                    </div>
+                </div>
+
+                <!-- Uploaded Layers / GIS-CAD manager (collapsed by default) -->
+                <div class="ms-section" data-ms-expanded="false">
+                    <button class="ms-section-header" type="button">
+                        <svg class="ms-chevron" viewBox="0 0 24 24" width="12" height="12"><path fill="currentColor" d="M7 10l5 5 5-5z"/></svg>
+                        <span>Uploaded Layers (GIS / CAD)</span>
+                    </button>
+                    <div class="ms-section-body ms-collapsed">
+                        <p class="ms-hint" id="uploaded-layers-empty">No CAD or shapefile overlays yet — import them via Load / Import.</p>
+                        <div id="uploaded-layers-list"></div>
                     </div>
                 </div>
 
@@ -574,7 +751,9 @@
                 </h2>
                 <div class="opt-tabs">
                     <button type="button" class="opt-tab-btn active" id="opt-tab-btn-gen" data-tab="gen">General &amp; Hydraulics</button>
-                    <button type="button" class="opt-tab-btn" id="opt-tab-btn-fv" data-tab="fv">Advanced FV Options</button>
+
+                    <button type="button" class="opt-tab-btn" id="opt-tab-btn-fv" data-tab="fv">FV</button>
+                    <button id="btn-options-2d" class="tb-btn" type="button">2D y acoplamiento</button>
                 </div>
             </div>
             
@@ -592,6 +771,7 @@
                                     <option value="KINWAVE">Kinematic Wave</option>
                                     <option value="DYNWAVE">Dynamic Wave</option>
                                     <option value="STEADY">Steady</option>
+
                                     <option value="FV">Finite Volume (FV)</option>
                                 </select>
                             </div>
@@ -625,7 +805,7 @@
                                 </select>
                             </div>
                             <div class="opt-field full-width" id="fv-perf-note" style="display:none;margin-top:2px;">
-                                <span class="opt-hint" style="color:#b45309;">FV (Finite Volume) is 1.5–6× slower than Dynamic Wave. Recommended when mass conservation during filling/emptying transitions is required.</span>
+                                <span class="opt-hint">FV experimental. Verifica el intercambio y la continuidad en el informe.</span>
                             </div>
                         </div>
                     </div>
@@ -668,7 +848,7 @@
                             </div>
                             <div class="opt-field">
                                 <label for="opt-minimum-step">Minimum Step (sec)</label>
-                                <input type="number" id="opt-minimum-step" class="tb-input" step="any" placeholder="0.5">
+                                <input type="text" id="opt-minimum-step" class="tb-input" inputmode="decimal" placeholder="0.5" title="Decimal separator: dot (e.g. 0.5)">
                             </div>
                         </div>
                     </div>
@@ -830,7 +1010,8 @@
                 <strong>UTM / Projected (EPSG code)</strong>
             </label>
             <div id="utm-options" class="modal-indent hidden">
-                <input type="text" id="epsg-code-input" value="EPSG:32719" placeholder="e.g. EPSG:32719">
+                <select id="epsg-select" class="tb-select" style="width:100%;"></select>
+                <input type="text" id="epsg-code-input" value="EPSG:32719" placeholder="e.g. EPSG:32719" class="hidden" style="margin-top:6px;">
                 <small>Coordinates will be reprojected to the web map.</small>
             </div>
             <label class="modal-radio">
@@ -917,8 +1098,6 @@
     </div>
 
     <!-- API Configuration -->
-    <script src="config.js"></script>
-    <script src="build-version.js"></script>
     <script>
         if (typeof CONFIG !== 'undefined' && CONFIG.GOOGLE_MAPS_API_KEY) {
             const script = document.createElement('script');
@@ -929,8 +1108,9 @@
         }
     </script>
 
-    <!-- Mapbox GL JS -->
-    <script src="https://api.mapbox.com/mapbox-gl-js/v3.1.2/mapbox-gl.js" crossorigin="anonymous"></script>
+    <!-- Preserve script order for the classic application modules. -->
+    <script>document.write('<script crossorigin="anonymous" src="' + mapLibrary + '.js"><\/script>');</script>
+    <script>if (useMapLibre) window.mapboxgl = window.maplibregl;</script>
     <!-- Proj4js for UTM conversion -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.9.0/proj4.js" crossorigin="anonymous"></script>
     <!-- Shapefile & DXF parsers -->
@@ -939,27 +1119,264 @@
     <script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js" crossorigin="anonymous"></script>
 
     <!-- Application -->
-    <script src="inpParser.js?v=14"></script>
-    <script src="inpExporter.js?v=14"></script>
-    <script src="network.js?v=14"></script>
+    <script src="mesh2dInp.js?v=3"></script>
+    <script src="mesh2dExport.js?v=2"></script>
+    <script src="inpParser.js?v=16"></script>
+    <script src="inpExporter.js?v=17"></script>
+    <script src="network.js?v=17"></script>
     <script src="swmmOutParser.js?v=14"></script>
     <script src="street_view_overlay.js?v=14"></script>
-    <script src="swmm6wasm.js?v=14"></script>
-    <script src="results.js?v=16"></script>
-    <script src="importers.js?v=14"></script>
-    <script src="app.js?v=15"></script>
+    <!-- Superficie 2D y acoplamiento 1D–2D Modal -->
+    <div id="mesh2d-modal" class="modal-overlay hidden">
+        <div class="modal-box" style="width:min(760px,96vw);max-width:760px;max-height:90vh;overflow-y:auto;">
+            <h2>Superficie 2D y acoplamiento 1D–2D</h2>
+            <div id="mesh-summary"></div>
+            <div class="mtab-bar" style="display:flex;gap:0;border-bottom:2px solid var(--border);margin-bottom:12px;">
+                <button class="mtab-btn active" data-mtab="sources" style="padding:8px 16px;border:none;background:none;font-weight:600;font-size:13px;cursor:pointer;border-bottom:2px solid var(--accent);margin-bottom:-2px;">Terreno y red</button>
+                <button class="mtab-btn" data-mtab="quality" style="padding:8px 16px;border:none;background:none;font-weight:600;font-size:13px;cursor:pointer;color:var(--text-mid);">Malla</button>
+                <button class="mtab-btn" data-mtab="hydraulics" style="padding:8px 16px;border:none;background:none;font-weight:600;font-size:13px;cursor:pointer;color:var(--text-mid);">Hidráulica 2D</button><button class="mtab-btn" data-mtab="connections">Acoplamiento</button><button class="mtab-btn" data-mtab="edges">Bordes</button>
+            </div>
+            <!-- Sources Tab -->
+            <div id="mtab-sources" class="mtab-content active">
+                <div class="m2d-section">
+                    <h4 style="margin:0 0 6px;font-size:12px;color:var(--text-mid);">Fuente de elevaciones</h4>
+                    <select id="m2d-dtm-source" class="tb-select" style="width:100%;margin-bottom:4px;">
+                        <option value="NONE">Interpolar desde cotas de nodos</option>
+                        <option value="MAPBOX">Terreno del mapa (requiere DEM cargado)</option>
+                        <option value="GEOTIFF">Cargar GeoTIFF</option>
+                    </select>
+                     <div id="m2d-geotiff-row" style="display:flex;gap:6px;align-items:center;margin-bottom:4px;">
+                         <input type="file" id="m2d-geotiff-file" accept=".tif,.tiff" style="font-size:11px;flex:1;">
+                     </div>
+                     <small style="display:block;color:var(--text-light);font-size:10px;line-height:1.25;margin-bottom:5px;">Si no eliges un polígono de borde se usará la extensión del GeoTIFF o el contorno de la red. Verifica las cotas interpoladas antes de diseñar.</small>
+                    <div style="display:flex;gap:6px;margin-bottom:4px;">
+                        <div style="flex:1;"><label for="m2d-vertical-unit">Unidad vertical</label><select id="m2d-vertical-unit" class="tb-select" style="width:100%;font-size:11px;"><option value="m">metros</option><option value="ft">pies</option><option value="cm">centímetros</option></select></div>
+                        <div style="flex:1;"><label for="m2d-z-factor">Factor Z</label><input type="number" id="m2d-z-factor" value="1" step="0.01" class="tb-input" style="width:100%;font-size:11px;"></div>
+                        <div style="flex:1;"><label for="m2d-epsg-override">Forzar EPSG</label><input type="text" id="m2d-epsg-override" placeholder="auto" class="tb-input" style="width:100%;font-size:11px;"></div>
+                    </div>
+                </div>
+                <div class="m2d-section" style="margin-top:10px;">
+                    <h4 style="margin:0 0 6px;font-size:12px;color:var(--text-mid);">Dominio y restricciones</h4>
+                    <div style="display:flex;gap:6px;margin-bottom:6px;">
+                        <div style="flex:2;"><label for="m2d-boundary-layer">Polígono de borde</label><select id="m2d-boundary-layer" class="tb-select" style="width:100%;font-size:11px;"><option value="">Auto domain: GeoTIFF extent, otherwise model hull</option></select></div>
+                        <div style="flex:1;"><label for="m2d-domain-buffer">Margen (m)</label><input type="number" id="m2d-domain-buffer" value="10" min="0" step="10" class="tb-input" style="width:100%;font-size:11px;"></div>
+                    </div>
+                    <label style="font-size:10px;color:var(--text-light);">Capas de restricción</label>
+                    <div id="m2d-constraint-layers" style="max-height:80px;overflow-y:auto;border:1px solid var(--border);border-radius:4px;padding:4px;margin-bottom:6px;font-size:11px;"></div>
+                </div>
+                <div class="m2d-section" style="margin-top:10px;">
+                    <h4 style="margin:0 0 6px;font-size:12px;color:var(--text-mid);">Geometría de la red 1D</h4>
+                    <label class="m2d-check" style="display:block;font-size:11px;margin-bottom:2px;"><input type="checkbox" id="m2d-include-nodes" checked> Insertar nodos como vértices</label>
+                    <div style="padding-left:18px;margin-bottom:4px;">
+                        <label class="m2d-check" style="display:block;font-size:11px;"><input type="checkbox" id="m2d-use-rimz" checked> Usar la cota de tapa (radier + profundidad máxima)</label>
+                        <div style="display:flex;gap:6px;margin:2px 0;">
+                            <div><label for="m2d-flatten-radius">Radio de nivelación (m)</label><input type="number" id="m2d-flatten-radius" value="5" step="0.5" class="tb-input" style="width:80px;font-size:11px;"></div>
+                            <div><label for="m2d-min-node-sep">Separación mínima (m)</label><input type="number" id="m2d-min-node-sep" value="2" step="0.5" class="tb-input" style="width:80px;font-size:11px;"></div>
+                        </div>
+                    </div>
+                    <label class="m2d-check" style="display:block;font-size:11px;margin-bottom:2px;"><input type="checkbox" id="m2d-include-conduits" checked> Incluir trazados de conductos</label>
+                    <label class="m2d-check" style="display:block;font-size:11px;margin-bottom:2px;"><input type="checkbox" id="m2d-include-subs" checked> Usar subcuencas como regiones</label>
+                    <label class="m2d-check" style="display:block;font-size:11px;"><input type="checkbox" id="m2d-emit-node-map" checked> Vincular nodos hidráulicos a vértices al generar</label>
+                    <label class="m2d-check"><input id="m2d-outfalls" type="checkbox"> Incluir descargas en el acoplamiento automático</label>
+                </div>
+            </div>
+
+            <!-- Quality Tab -->
+            <div id="mtab-quality" class="mtab-content">
+                <div class="m2d-section">
+                    <h4 style="margin:0 0 6px;font-size:12px;color:var(--text-mid);">Calidad de los triángulos</h4>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                         <div><label for="m2d-max-area">Área máx. (m², 0 sin límite)</label><input type="number" id="m2d-max-area" value="200" step="10" class="tb-input" style="width:90px;font-size:11px;"></div>
+                        <div><label for="m2d-min-angle">Ángulo mínimo (°)</label><input type="number" id="m2d-min-angle" value="33" step="1" class="tb-input" style="width:70px;font-size:11px;"></div>
+                        <div><label for="m2d-max-steiner">Vértices extra (0 sin límite)</label><input type="number" id="m2d-max-steiner" value="0" step="100" class="tb-input" style="width:80px;font-size:11px;"></div>
+                    </div>
+                    <label class="m2d-check" style="display:block;font-size:11px;margin-top:4px;"><input type="checkbox" id="m2d-allow-boundary-steiner" checked> Permitir vértices adicionales en el borde</label>
+                </div>
+                <div class="m2d-section" style="margin-top:10px;">
+                    <h4 style="margin:0 0 6px;font-size:12px;color:var(--text-mid);">Simplificación de líneas y polígonos</h4>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <div><label for="m2d-simplify-eps">ε (m)</label><input type="number" id="m2d-simplify-eps" value="0.1" step="0.01" class="tb-input" style="width:70px;font-size:11px;"></div>
+                        <div><label for="m2d-snap-radius">Radio de ajuste (m)</label><input type="number" id="m2d-snap-radius" value="0.01" step="0.001" class="tb-input" style="width:80px;font-size:11px;"></div>
+                        <div><label for="m2d-max-edge-len">Arista de borde máx. (m, 0 sin límite)</label><input type="number" id="m2d-max-edge-len" value="0" step="5" class="tb-input" style="width:110px;font-size:11px;"></div>
+                    </div>
+                </div>
+                <div class="m2d-section" style="margin-top:10px;">
+                    <h4 style="margin:0 0 6px;font-size:12px;color:var(--text-mid);">Muestreo de elevaciones</h4>
+                    <label class="m2d-check" style="display:block;font-size:11px;margin-bottom:4px;"><input type="checkbox" id="m2d-thinning-enabled" checked> Refinar donde varía el terreno</label>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <div><label for="m2d-thinning-normal-dot">Umbral del producto de normales</label><input type="number" id="m2d-thinning-normal-dot" value="0.6" step="0.05" class="tb-input" style="width:80px;font-size:11px;"></div>
+                        <div><label for="m2d-thinning-passes">Pasadas</label><input type="number" id="m2d-thinning-passes" value="3" step="1" class="tb-input" style="width:60px;font-size:11px;"></div>
+                        <div><label for="m2d-thinning-max-points">Máx. puntos</label><input type="number" id="m2d-thinning-max-points" value="10000" step="500" class="tb-input" style="width:80px;font-size:11px;"></div>
+                        <div><label for="m2d-thinning-min-spacing">Espaciado mínimo (m)</label><input type="number" id="m2d-thinning-min-spacing" value="40" step="5" class="tb-input" style="width:80px;font-size:11px;"></div>
+                    </div>
+                </div>
+            </div>
+
+
+            <!-- Hydraulics Tab -->
+            <div id="mtab-hydraulics" class="mtab-content">
+                <label for="m2d-momentum">Ecuación de cantidad de movimiento</label>
+                <select id="m2d-momentum" class="tb-select">
+                    <option value="FULL_SWE">Aguas someras completas (FULL_SWE)</option>
+                    <option value="LOCAL_INERTIAL">Inercial local (LOCAL_INERTIAL)</option>
+                    <option value="DIFFUSIVE_WAVE">Onda difusiva (DIFFUSIVE_WAVE)</option>
+                </select>
+                <p>FULL_SWE limita el número de Courant a 0,5 en el esquema de primer orden.</p>
+                <label>ADVECTION <select id="m2d-advection" class="tb-select"><option>NO</option><option>YES</option></select></label><p>La lluvia directa se suma a los aportes de las subcuencas. Revisa el área contribuyente para evitar duplicaciones.</p>
+                <div class="m2d-section">
+                    <h4 style="margin:0 0 6px;font-size:12px;color:var(--text-mid);">Rugosidad y acoplamiento</h4>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <div><label for="m2d-default-n">n de Manning al generar</label><input type="number" id="m2d-default-n" value="0.045" step="0.005" class="tb-input" style="width:80px;font-size:11px;"></div>
+                        <div><label for="m2d-coupling-cd">COUPLING_CD</label><input type="number" id="m2d-coupling-cd" value="0.65" step="0.05" class="tb-input" style="width:70px;font-size:11px;"></div>
+                        <div><label for="m2d-coupling-area">COUPLING_AREA</label><select id="m2d-coupling-area" class="tb-select" style="font-size:11px;"><option value="AUTO">AUTO</option><option value="DEFAULT">DEFAULT</option></select></div>
+                    </div>
+                </div>
+                <div class="m2d-section" style="margin-top:10px;">
+                    <h4 style="margin:0 0 6px;font-size:12px;color:var(--text-mid);">Parámetros del motor 2D</h4>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <div><label for="m2d-max-timestep">MAX_TIMESTEP (s)</label><input type="number" id="m2d-max-timestep" value="10" step="0.5" class="tb-input" style="width:70px;font-size:11px;"></div>
+                        <div><label for="m2d-dry-depth">DRY_DEPTH (m)</label><input type="number" id="m2d-dry-depth" value="0.001" step="0.001" class="tb-input" style="width:70px;font-size:11px;"></div>
+                        <div><label for="m2d-coupling-sync">COUPLING_SYNC (s)</label><input type="number" id="m2d-coupling-sync" value="1" step="0.5" class="tb-input" style="width:70px;font-size:11px;"></div>
+                        <div><label for="m2d-theta">THETA</label><input type="number" id="m2d-theta" value="0.5" step="0.05" class="tb-input" style="width:60px;font-size:11px;"></div>
+                        <div><label for="m2d-cfl-number">CFL_NUMBER</label><input type="number" id="m2d-cfl-number" value="0.5" step="0.05" class="tb-input" style="width:60px;font-size:11px;"></div>
+                         <div><label for="m2d-hmove">H_MOVE (m)</label><input type="number" id="m2d-hmove" value="0.003" step="0.001" class="tb-input" style="width:70px;font-size:11px;"></div>
+                         <div><label for="m2d-froude-max">FROUDE_MAX</label><input type="number" id="m2d-froude-max" value="1.0" step="0.1" class="tb-input" style="width:60px;font-size:11px;"></div>
+                         <div><label for="m2d-lts-tiers">LTS_TIERS</label><input type="number" id="m2d-lts-tiers" value="4" step="1" class="tb-input" style="width:50px;font-size:11px;"></div>
+                         <div><label for="m2d-limiter-epsilon">LIMITER_EPSILON</label><input type="number" id="m2d-limiter-epsilon" value="0.000001" step="0.000001" class="tb-input" style="width:90px;font-size:11px;"></div>
+                         <div><label for="m2d-flux-dh-eps">FLUX_DH_EPS</label><input type="number" id="m2d-flux-dh-eps" value="0.000001" step="0.000001" class="tb-input" style="width:90px;font-size:11px;"></div>
+                     </div>
+                     <div style="display:flex;gap:8px;margin-top:4px;">
+                         <div><label for="m2d-cell-closure">CELL_CLOSURE</label><select id="m2d-cell-closure" class="tb-select" style="font-size:11px;"><option value="FLAT">FLAT</option><option value="VFR">VFR</option></select></div>
+                         <div><label for="m2d-face-reconstruction">FACE_RECONSTRUCTION</label><select id="m2d-face-reconstruction" class="tb-select" style="font-size:11px;"><option value="MEAN">MEAN</option><option value="VFR_FACE">VFR_FACE</option></select></div>
+                         <div><label for="m2d-vfr-min-wet-frac">VFR_MIN_WET_FRAC</label><input type="number" id="m2d-vfr-min-wet-frac" value="0.1" min="0.000001" max="0.5" step="0.01" class="tb-input" style="width:75px;font-size:11px;"></div>
+                         <div><label for="m2d-rainfall-mode">RAINFALL_MODE</label><select id="m2d-rainfall-mode" class="tb-select" style="font-size:11px;"><option value="NATURAL_NEIGHBOUR">NATURAL_NEIGHBOUR</option><option value="SYSTEM">SYSTEM</option><option value="NONE">NONE</option></select></div>
+                        <div><label for="m2d-report-2d">REPORT_2D</label><select id="m2d-report-2d" class="tb-select" style="font-size:11px;"><option value="NO">NO</option><option value="YES">YES</option></select></div>
+                    </div>
+                </div>
+                <div class="m2d-section" style="margin-top:10px;">
+                    <h4 style="margin:0 0 6px;font-size:12px;color:var(--text-mid);">Exportación</h4>
+                    <label class="m2d-check" style="display:block;font-size:11px;"><input type="radio" name="m2d-output-mode" value="inline" checked> INP con secciones 2D integradas</label>
+                    <button id="m2d-btn-download-2dm" class="tb-btn" style="font-size:11px;margin-top:4px;">Descargar .2dm</button>
+                </div>
+            </div>
+            <div id="mtab-connections" class="mtab-content">
+                <p>Conecta un nodo de la red a un vértice o triángulo de la malla. Los índices empiezan en 0. Revisa cotas y áreas de intercambio antes de simular.</p>
+                <div class="mesh-row">
+                    <select id="mesh-node" aria-label="Nodo"></select>
+                    <select id="mesh-kind" aria-label="Elemento"><option value="vertex">Vértice</option><option value="triangle">Triángulo</option></select>
+                    <input type="number" min="0" step="1" id="mesh-index" aria-label="Índice" placeholder="Índice">
+                    <input type="number" min="0" step="any" id="mesh-cd" aria-label="Coeficiente" placeholder="Cd">
+                    <input type="number" min="0" step="any" id="mesh-area" aria-label="Área en m²" placeholder="Área m²">
+                    <button id="mesh-add" class="tb-btn">Añadir</button>
+                </div>
+                <p>Deja Cd y área vacíos para heredar las opciones del motor. Si indicas un área, especifica también Cd.</p>
+                <div class="mesh-row"><button class="tb-btn" id="mesh-nearest">Proponer vértices cercanos</button>
+                    <label>Distancia máxima (m) <input type="number" id="mesh-radius" value="2" min="0" step="any"></label>
+                    <button class="tb-btn" id="mesh-unlink">Quitar todos</button>
+                </div>
+                <div id="mesh-table"></div>
+                <p>Los cambios a la malla existente se guardan con <b>Aplicar cambios</b>. Generar crea una malla nueva y recalcula sus conexiones.</p>
+            </div>
+            <div id="mtab-edges" class="mtab-content">
+                <p>Modifica los bordes de la malla actual. Cada fila usa índices desde cero y el formato de OpenSWMM. Al regenerar la malla debes volver a definir los bordes.</p>
+                <label>Condiciones de borde · [2D_BOUNDARY_CONDITIONS]
+                    <textarea id="mesh-boundary" rows="6" spellcheck="false" placeholder="0 1 WALL"></textarea>
+                </label>
+                <p>Triángulo, arista local (0–2), tipo y parámetro. Tipos admisibles: WALL, NORMAL_FLOW, SPECIFIED_STAGE, SPECIFIED_FLOW, TS_STAGE, TS_FLOW y RATING_CURVE. Revisa que la arista sea exterior y que las series o curvas existan.</p>
+                <label>Factor de paso · [2D_EDGE_CONVEYANCE]
+                    <textarea id="mesh-conveyance" rows="4" spellcheck="false" placeholder="0 1 0.5"></textarea>
+                </label>
+                <p>Vértice inicial, vértice final y factor entre 0 (bloqueado) y 1 (libre).</p>
+            </div>
+            <!-- Footer -->
+            <div style="border-top:1px solid var(--border);margin-top:12px;padding-top:10px;">
+                <div id="m2d-log" style="max-height:100px;overflow-y:auto;font-size:10px;font-family:monospace;background:var(--bg-subtle);border-radius:4px;padding:6px;margin-bottom:8px;color:var(--text-mid);"></div>
+                <div class="modal-actions" style="display:flex;gap:6px;align-items:center;">
+                    <button id="m2d-btn-clear" class="tb-btn" style="margin-right:auto;color:var(--danger, #ff6b6b);">Borrar malla</button>
+                    <button id="m2d-btn-apply" class="tb-btn">Aplicar cambios</button>
+                    <button id="m2d-btn-close" class="tb-btn">Cerrar</button>
+                    <button id="m2d-btn-generate" class="tb-btn tb-btn-run">Generar malla</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="mesh-legend" hidden>
+        <button id="mesh-info" title="Editar malla y acoplamientos"></button>
+        <select id="mesh-field" aria-label="Mostrar en el mapa">
+            <option value="mesh">Malla</option><option value="z">Cotas</option>
+            <option value="peak">Profundidad máxima</option><option value="depth">Profundidad final</option>
+            <option value="speed">Velocidad máxima</option><option value="off">Ocultar</option>
+        </select>
+        <span id="mesh-scale"></span>
+        <label id="mesh-run-toggle"><input type="checkbox" id="mesh-run" checked> Simular 2D</label>
+        <span id="mesh-inspect"></span>
+        <button id="mesh-results">Resultados 2D</button>
+    </div>
+    <dialog id="surface" lang="es" aria-labelledby="sf-title">
+        <header>
+            <div><small>LocalSWMM · OpenSWMM experimental</small>
+                <h2 id="sf-title">Simulación de superficie</h2></div>
+            <button id="sf-close" aria-label="Cerrar">×</button>
+        </header>
+        <main>
+            <p>Abre un INP con malla triangular 2D, con o sin red 1D. El modelo del mapa se conserva.</p>
+            <div class="sf-row">
+                <input hidden type="file" id="sf-file" accept=".inp">
+                <button id="sf-load">Abrir INP</button>
+                <button id="sf-demo">Ejemplo de lluvia</button>
+                <button id="sf-pair">Ejemplo acoplado</button>
+                <button id="sf-run" disabled>Simular</button>
+            </div>
+            <strong id="sf-name"></strong>
+            <div role="status" id="sf-status">Usa un INP autónomo con la malla y las series incorporadas.</div>
+            <progress hidden id="sf-progress" max="1"></progress>
+            <section hidden id="sf-results">
+                <div id="sf-stats"></div>
+                <div class="sf-row">
+                    <select id="sf-field" aria-label="Variable">
+                        <option value="peak">Profundidad máxima</option>
+                        <option value="depth">Profundidad final</option>
+                        <option value="speed">Velocidad máxima</option>
+                    </select>
+                    <span>0</span><span id="sf-ramp"></span><span id="sf-limit"></span>
+                    <small id="sf-backend"></small>
+                </div>
+                <div id="sf-view"></div>
+                <div class="sf-row">
+                    <button id="sf-csv">Celdas CSV</button>
+                    <button id="sf-rpt">Informe RPT</button>
+                    <button id="sf-out">Binario OUT</button>
+                    <button id="sf-inp">Modelo INP</button>
+                </div>
+            </section>
+        </main>
+    </dialog>
+    <script src="surface.js?v=3"></script>
+    <script src="results.js?v=19"></script>
+    <script src="importers.js?v=15"></script>
+    <script src="app.js?v=21"></script>
     <script src="network3D.js?v=19"></script>
-    <script src="tools.js?v=14"></script>
-    <script src="profile.js?v=14"></script>
+    <script src="tools.js?v=15"></script>
+    <script src="profile.js?v=15"></script>
     <script src="nodeSchematic.js?v=1"></script>
     <script src="plot.js?v=14"></script>
-    <script src="layerTree.js?v=15"></script>
-    <script src="landcover.js?v=14"></script>
+    <script src="layerTree.js?v=16"></script>
     <script src="curves.js?v=14"></script>
     <script src="lid.js?v=14"></script>
     <script src="quality.js?v=14"></script>
     <script src="aquifer.js?v=14"></script>
     <script src="snowpack.js?v=14"></script>
-    <script src="ui.js?v=14"></script>
+    <script src="ui.js?v=18"></script>
+    <script src="vendor/triangle/triangle-loader.js?v=1"></script>
+    <script src="mesh2dProj.js?v=1"></script>
+    <script src="mesh2dPslg.js?v=1"></script>
+    <script src="mesh2dTerrain.js?v=1"></script>
+    <script src="mesh2dTriangle.js?v=1"></script>
+    <script src="mesh2dCoupling.js?v=2"></script>
+    <script src="mesh2dDialog.js?v=2"></script>
+    <script src="mesh2dRender.js?v=1"></script>
+    <script src="chile-core.js?v=2"></script>
+    <script src="chile.js?v=2"></script>
 </body>
 </html>

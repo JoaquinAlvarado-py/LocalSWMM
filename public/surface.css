@@ -1,0 +1,84 @@
+#surface {
+    width: min(820px, 94vw);
+    max-height: 92vh;
+    padding: 0;
+    border: 0;
+    border-radius: 14px;
+    box-shadow: 0 18px 80px #14253844;
+    color: #193851;
+    font: 14px/1.5 system-ui, sans-serif;
+}
+#surface::backdrop { background: #0c233e70; }
+#surface header, #surface .sf-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+#surface header { justify-content: space-between; padding: 14px 22px; background: #075961; color: white; }
+#surface h2, #surface p { margin: 0; }
+#surface main { padding: 20px 22px; }
+#surface .sf-row { margin: 15px 0; }
+#surface button, #surface select {
+    border: 1px solid #bfd2de;
+    border-radius: 7px;
+    background: white;
+    color: #125267;
+    font: inherit;
+    font-weight: 550;
+    padding: 7px 12px;
+    cursor: pointer;
+}
+#surface button:hover { background: #e9f6f5; }
+#surface button:disabled { opacity: .55; cursor: default; }
+#surface #sf-run { background: #08757a; color: white; margin-left: auto; }
+#surface #sf-close { background: #ffffff18; color: white; border: none; font-size: 22px; padding: 0 10px; }
+#sf-status, #sf-name { overflow-wrap: anywhere; }
+#sf-status { color: #486077; }
+#sf-status.error { color: #af3525; }
+#sf-progress { width: 100%; accent-color: #08757a; }
+#sf-stats { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 16px 0; padding: 12px; background: #eff6f7; border-radius: 8px; }
+#sf-stats strong { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
+#sf-view { background: #f5f8fa; border: 1px solid #dae7ed; border-radius: 8px; }
+#sf-view canvas { width: 100%; aspect-ratio: 2; display: block; }
+#sf-ramp { width: 100px; height: 10px; background: linear-gradient(90deg,#def3f3,#0b375f); }
+#sf-backend { margin-left: auto; }
+
+
+#mesh-legend {
+    position: absolute; bottom: 82px; left: 12px; z-index: 48; padding: 6px;
+    max-width: calc(100% - 65px); background: white; border-radius: 7px;
+    box-shadow: 0 1px 6px #15394b38; font: 12px system-ui; color: #164157;
+}
+#mesh-legend:not([hidden]), .mesh-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+#mesh-legend button, #mesh-legend select, .mesh-row button, .mesh-row input, .mesh-row select {
+    padding:5px 7px; border:1px solid #c3d7df; border-radius:5px; color:#0b5a61; background:white;
+}
+#mesh-legend button, .mesh-row button { cursor:pointer; }
+#mesh-summary { padding:10px; background:#edf6f7; color:#155864; margin:8px 0; border-radius:6px; }
+#mesh2d-modal .mtab-btn { border:none!important; background:transparent; margin:0!important; padding:8px 12px; font-weight:600; cursor:pointer; }
+#mesh2d-modal .mtab-btn.active { color:#00696c!important; background:#e2f2f0; border-bottom:2px solid #007579!important; }
+#mesh2d-modal .mtab-bar, #mesh2d-modal .modal-actions { flex-wrap:wrap; }
+#mesh2d-modal .m2d-section { margin:8px 0; }
+#mesh2d-modal p { font:12px/1.5 system-ui; margin:10px 0; color:#375463; }
+#mesh-table { max-height:210px;overflow:auto; }
+#mesh-table .mesh-row { padding:5px;border-bottom:1px solid #dae7ed; }
+#mesh-table span { flex:1;font-size:12px; }
+.mesh-row input { width:82px; }
+.mesh-row select { max-width:140px; }
+#mesh2d-modal .tb-select { max-width:100%; }
+
+#mesh2d-modal .m2d-section>div:has(>div>label[for]) {
+    display:grid!important; grid-template-columns:repeat(auto-fit,minmax(137px,1fr)); gap:9px!important;
+}
+#mesh2d-modal .m2d-section label[for] { font-size:11px; display:block; color:#35566b; margin:0 0 4px; }
+#mesh2d-modal .m2d-section h4 { font-size:13px!important; color:#125267!important; margin-top:13px!important; }
+#mesh2d-modal .m2d-section :is(input[type=number],input[type=text],select) {
+    font-size:12px!important; box-sizing:border-box; width:100%!important; border:1px solid #bed2db; border-radius:5px; height:30px; padding:4px 7px;
+}
+#mesh2d-modal .m2d-check { display:block; line-height:1.6; font-size:12px!important; }
+#mesh2d-modal #m2d-log:empty { display:none; }
+#mesh2d-modal #m2d-log { font-size:12px!important; }
+#mtab-edges textarea { display:block; padding:8px; width:100%; margin:6px 0; font:13px monospace; border:1px solid #bed2db; border-radius:5px; }
+#mtab-edges label { color:#155864; font-size:12px; font-weight:600; }
+#mesh-inspect { font-variant-numeric:tabular-nums; }
+#mesh-legend { max-width:min(600px,calc(100% - 65px)); }
+#mesh-legend [hidden] { display:none; }
+
+#mesh2d-modal .modal-actions { position:sticky; bottom:0; padding:8px 0; background:white; flex-wrap:wrap; }
+#mesh2d-modal #m2d-log { max-height:56px!important; }

@@ -3,13 +3,16 @@
   "private": true,
   "scripts": {
     "test:3d": "node --test scripts/test-network3d.mjs",
+    "test:mesh": "node scripts/test-mesh-editor.mjs",
+    "test:surface": "node scripts/test-surface.mjs",
+    "test:chile": "node scripts/test-chile.mjs",
+    "docs:standalone": "vitepress build docs",
     "docs:build": "vitepress build docs && node scripts/copy-docs.js",
     "docs:dev": "vitepress dev docs",
     "docs:preview": "vitepress preview docs",
     "build": "vitepress build docs && node scripts/copy-docs.js"
   },
   "devDependencies": {
-    "markdown-it-katex": "^2.0.3",
     "markdown-it-mathjax3": "^4.3.2",
     "vitepress": "^1.6.4"
   }

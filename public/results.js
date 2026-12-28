@@ -607,7 +607,25 @@
     window.showResultsWarning = function (msg) {
         parkCategorySelect();
         const container = document.getElementById('results-content');
-        container.innerHTML = `<div class="results-warning">${esc(msg)}</div>`;
+        // When simulation results are on screen, do NOT wipe them — show a
+        // transient banner above the dashboard instead. (Clicking e.g. Lock
+        // used to erase the whole results view.)
+        if (window.App && window.App.outData && container && container.childElementCount) {
+            const body = document.getElementById('results-body');
+            let banner = document.getElementById('results-banner');
+            if (!banner) {
+                banner = document.createElement('div');
+                banner.id = 'results-banner';
+                banner.className = 'results-warning';
+                body.insertBefore(banner, container);
+            }
+            banner.textContent = msg;
+            banner.classList.remove('hidden');
+            clearTimeout(banner._timer);
+            banner._timer = setTimeout(() => banner.classList.add('hidden'), 6000);
+        } else {
+            container.innerHTML = `<div class="results-warning">${esc(msg)}</div>`;
+        }
         if (window.openResultsPanel) window.openResultsPanel();
     };
 
@@ -688,7 +706,15 @@
                 const targetId = sectionSelect.value;
                 if (!targetId) return;
                 const targetEl = document.getElementById(targetId);
-                if (targetEl) {
+                if (!targetEl) return;
+                // scroll ONLY the report panel (scrollIntoView could also move
+                // other ancestors), leaving the sticky dropdown visible
+                const scroller = document.getElementById('report-body');
+                if (scroller && scroller.contains(targetEl)) {
+                    const top = targetEl.getBoundingClientRect().top
+                        - scroller.getBoundingClientRect().top + scroller.scrollTop - 52;
+                    scroller.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+                } else {
                     targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }
             };
@@ -731,10 +757,13 @@
     };
 
     window.clearResults = function () {
+        window.MeshView?.clearResults();
         ResultStyling.clear();
         if (sparkObserver) sparkObserver.disconnect();
         const select = parkCategorySelect();
         if (select) select.classList.add('hidden');
+        const banner = document.getElementById('results-banner');
+        if (banner) banner.classList.add('hidden');
         const container = document.getElementById('results-content');
         if (container) container.innerHTML = '';
         const hint = document.getElementById('results-hint');

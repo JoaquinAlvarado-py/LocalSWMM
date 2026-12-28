@@ -1,5 +1,5 @@
 # Cloudflare Pages configuration.
-# Deploys happen from .github/workflows/cloudflare.yml (cloudflare/pages-action);
+# Deploys happen from .github/workflows/cloudflare.yml (cloudflare/wrangler-action);
 # this file lets you also push manually with:
 #   npx wrangler pages deploy public
 name = "local-swmm"

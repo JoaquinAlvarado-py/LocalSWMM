@@ -21,12 +21,12 @@ python3 server.py          # serves ./public on http://127.0.0.1:8080
 
 ## 3. Abre la aplicación
 
-Abre **http://127.0.0.1:8080** en tu navegador web. Si el mapa base no carga, necesitas agregar tu token de Mapbox a `public/config.js` — consulta [Cómo Configurar Local SWMM](02-configurar.md).
+Abre **http://127.0.0.1:8080**. Sin token de Mapbox se usa OpenFreeMap. Consulta [Configuración](02-configurar.md) para activar las funciones de Mapbox.
 
 ## 4. (Opcional) Instala el tooling de JS
 
 ```bash
-npm install                # installs triangle-wasm (dev dependency, vendored copy)
+npm install                # instala dependencias de desarrollo (docs y tooling de pruebas)
 ```
 
 ## 5. Verifica con un modelo de muestra

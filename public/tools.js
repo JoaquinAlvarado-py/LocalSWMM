@@ -163,6 +163,7 @@
         },
 
         setTool(name) {
+            if (this.active === 'chile' && name !== 'chile') window.ChileZone?.cancel();
             this.cancelDrawing(false);
             this.active = name;
             document.querySelectorAll('#tool-buttons .tool-btn').forEach(btn => {
@@ -173,13 +174,13 @@
 
             const mapEl = document.getElementById('map');
             mapEl.classList.remove('cursor-crosshair', 'cursor-pointer');
-            if (name in NODE_TOOL_TYPES || name in LINK_TOOL_TYPES || name === 'subcatchment') {
+            if (name in NODE_TOOL_TYPES || name in LINK_TOOL_TYPES || name === 'subcatchment' || name === 'chile') {
                 mapEl.classList.add('cursor-crosshair');
             } else if (name === 'delete') {
                 mapEl.classList.add('cursor-pointer');
             }
 
-            if (name === 'subcatchment') map.doubleClickZoom.disable();
+            if (name === 'subcatchment' || name === 'chile') map.doubleClickZoom.disable();
             else map.doubleClickZoom.enable();
         },
 
@@ -407,6 +408,7 @@
 
     if (map) {
         map.on('contextmenu', (e) => {
+            if (Tools.active === 'chile') return;
             const feat = Tools.featureAt(e.point);
             if (!feat) { hideContextMenu(); return; }
             e.originalEvent.preventDefault();
@@ -570,6 +572,13 @@
     document.addEventListener('keydown', (e) => {
         const target = e.target;
         const typing = target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA');
+        if (Tools.active === 'chile' && !typing) {
+            if (['Enter','Escape','Backspace','Delete'].includes(e.key)) {
+                e.preventDefault();
+                window.ChileZone?.key(e.key);
+            }
+            return;
+        }
 
         if (e.key === 'Escape') {
             if (Tools.linkFrom || Tools.polyVertices.length) {

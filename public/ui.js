@@ -104,11 +104,12 @@
             // parse off the main thread so the UI stays responsive on large files
             const model = await window.parseInpAsync(text);
             window.hideLoadingOverlay();
-            if (!model.nodes.length) {
+            if (!model.nodes.length && !model.mesh2DIndexed) {
                 alert('No nodes with coordinates found in the .inp file.');
                 return;
             }
-            window.openProjectionModal(model);
+            if (model.mesh2DIndexed && !model.nodes.some(n=>n.type !== "RAINGAGE")) window.loadModelIntoNetwork(model);
+            else window.openProjectionModal(model);
         } catch (err) {
             window.hideLoadingOverlay();
             alert('Failed to parse .inp file: ' + err.message);
@@ -123,7 +124,7 @@
             const text = await res.text();
             window.updateLoadingOverlay(20, 'Parsing…');
             const model = await window.parseInpAsync(text);
-            if (!model.nodes.length) {
+            if (!model.nodes.length && !model.mesh2DIndexed) {
                 window.hideLoadingOverlay();
                 alert('No nodes with coordinates found in the .inp file.');
                 return;
@@ -132,7 +133,8 @@
             if (window.applyProjectionAndLoad) {
                 await window.applyProjectionAndLoad(model, 'utm', 'EPSG:25832');
             } else {
-                window.openProjectionModal(model);
+                if (model.mesh2DIndexed && !model.nodes.some(n=>n.type !== "RAINGAGE")) window.loadModelIntoNetwork(model);
+            else window.openProjectionModal(model);
             }
             window.hideLoadingOverlay();
         } catch (err) {
@@ -160,7 +162,8 @@
         setVal('opt-surcharge-method', opt.surchargeMethod);
         setVal('opt-infiltration', opt.infiltration);
         setVal('opt-routing-step', opt.routingStep);
-        setVal('opt-minimum-step', opt.minimumStep);
+        // plain-text field: always show dot decimals regardless of OS locale
+        setVal('opt-minimum-step', opt.minimumStep != null ? String(opt.minimumStep).replace(',', '.') : '');
         setVal('opt-inertial-damping', opt.inertialDamping);
         setVal('opt-courant-factor', opt.courantFactor);
 
@@ -242,9 +245,21 @@
         saveField('opt-surcharge-method', 'surchargeMethod');
         saveField('opt-infiltration', 'infiltration');
         saveField('opt-routing-step', 'routingStep');
-        saveField('opt-minimum-step', 'minimumStep');
         saveField('opt-inertial-damping', 'inertialDamping');
         saveField('opt-courant-factor', 'courantFactor');
+
+        // Minimum Step: normalize comma decimals to dots (SWMM/engine expects 0.5)
+        const minStepEl = document.getElementById('opt-minimum-step');
+        if (minStepEl) {
+            const minStepVal = minStepEl.value.trim().replace(',', '.');
+            if (minStepVal !== '' && (isNaN(Number(minStepVal)) || Number(minStepVal) <= 0)) {
+                alert('Minimum Step must be a positive number — use a dot as the decimal separator (e.g. 0.5).');
+                minStepEl.focus();
+                return;
+            }
+            minStepEl.value = minStepVal;
+            saveField('opt-minimum-step', 'minimumStep');
+        }
 
         delete Net.options.rdiiDecay;
         
@@ -276,12 +291,12 @@
     });
 
     document.getElementById('btn-export-inp').addEventListener('click', () => {
-        if (Net.nodeCount === 0) { alert('Nothing to export — the network is empty.'); return; }
-        window.inpExporter.downloadInp(Net);
+        if (!Net.mesh2DIndexed && Net.nodeCount === 0) { alert('Nothing to export — the network is empty.'); return; }
+        try { window.inpExporter.downloadInp(Net); } catch (err) { alert(err.message); }
     });
 
     document.getElementById('btn-clear').addEventListener('click', () => {
-        if (Net.nodeCount === 0 && Net.linkCount === 0 && !Net.subcatchments.length) return;
+        if (!Net.mesh2DIndexed && Net.nodeCount === 0 && Net.linkCount === 0 && !Net.subcatchments.length) return;
         if (!confirm('Clear the whole network? This can be undone with Ctrl+Z.')) return;
         Tools.clearSelection(false);
         window.clearResults();
@@ -375,6 +390,9 @@
             palette.classList.add('collapsed');
             reopenLeft.classList.remove('hidden');
         }
+        // collapse the grid column so the map actually widens, not just hides
+        const appGrid = document.getElementById('app-grid');
+        if (appGrid) appGrid.classList.toggle('palette-collapsed', !visible);
         setTimeout(() => { if (window.map && typeof window.map.resize === 'function') window.map.resize(); }, 50);
     }
     btnCollapseLeft.addEventListener('click', () => setLeftPalette(false));
@@ -461,6 +479,26 @@
         if (window.applySubcatchmentsVisibility) window.applySubcatchmentsVisibility();
     });
 
+    // Network layer color / dim controls (persist via app.js)
+    ['nodes', 'links', 'subs', 'labels'].forEach((key) => {
+        const colorEl = document.getElementById('style-' + key + '-color');
+        const dimEl = document.getElementById('style-' + key + '-dim');
+        if (colorEl) {
+            const saved = App.networkStyle && App.networkStyle[key];
+            if (saved && saved.color) colorEl.value = saved.color;
+            colorEl.addEventListener('input', () => {
+                if (window.updateNetworkLayerStyle) window.updateNetworkLayerStyle(key, { color: colorEl.value });
+            });
+        }
+        if (dimEl) {
+            const saved = App.networkStyle && App.networkStyle[key];
+            if (saved && saved.dim !== undefined) dimEl.value = saved.dim;
+            dimEl.addEventListener('input', () => {
+                if (window.updateNetworkLayerStyle) window.updateNetworkLayerStyle(key, { dim: Number(dimEl.value) });
+            });
+        }
+    });
+
     const btnLabels = document.getElementById('btn-toggle-labels');
     btnLabels.addEventListener('click', () => {
         App.labelsVisible = !App.labelsVisible;
@@ -482,14 +520,20 @@
         document.body.classList.toggle('hide-warnings', !App.warningsVisible);
     });
 
-    const btnLandCover = document.getElementById('btn-toggle-landcover');
-    if (btnLandCover) {
-        btnLandCover.addEventListener('click', () => {
-            App.landCoverVisible = !App.landCoverVisible;
-            btnLandCover.classList.toggle('toggled', App.landCoverVisible);
-            if (window.toggleLandCoverLayer) window.toggleLandCoverLayer(App.landCoverVisible);
-        });
-    }
+    // Transient status toast (bottom center) — for notices that must not
+    // disturb whatever the Results/Report panel is currently showing.
+    window.showToast = function (msg, ms = 2800) {
+        let toast = document.getElementById('app-toast');
+        if (!toast) {
+            toast = document.createElement('div');
+            toast.id = 'app-toast';
+            document.body.appendChild(toast);
+        }
+        toast.textContent = msg;
+        toast.classList.add('visible');
+        clearTimeout(toast._timer);
+        toast._timer = setTimeout(() => toast.classList.remove('visible'), ms);
+    };
 
     const btnLock = document.getElementById('btn-lock-network');
     const lockText = document.getElementById('lock-text');
@@ -499,8 +543,10 @@
             if (window.App) window.App.isLocked = isLocked;
             btnLock.classList.toggle('active', isLocked);
             if (lockText) lockText.textContent = isLocked ? 'Locked' : 'Lock';
-            if (window.showResultsWarning) {
-                window.showResultsWarning(isLocked ? 'Project locked: Node movement disabled.' : 'Project unlocked: Node movement enabled.');
+            // notify without touching the Results panel (showResultsWarning
+            // replaces the results dashboard)
+            if (window.showToast) {
+                window.showToast(isLocked ? 'Project locked: Node movement disabled.' : 'Project unlocked: Node movement enabled.');
             }
         });
     }
@@ -844,21 +890,6 @@
             { key: 'width', label: 'Width', unit: U('m', 'ft'), type: 'number' },
             { key: 'slope', label: '% Slope', unit: '%', type: 'number', step: 0.1 },
             { key: 'imperv', label: '% Imperv', unit: '%', type: 'number' },
-            { key: 'landCoverClass', label: 'VITO Land Cover (10m)', type: 'select', options: [
-                '0 - Custom / None',
-                '10 - Tree cover',
-                '20 - Shrubland',
-                '30 - Grassland',
-                '40 - Cropland',
-                '50 - Herbaceous wetland',
-                '60 - Mangroves',
-                '70 - Moss and lichen',
-                '80 - Bare/sparse vegetation',
-                '90 - Built-up (pavement)',
-                '90 - Built-up (obstacle)',
-                '95 - Permanent water',
-                '100 - Snow and ice'
-            ] },
             { key: 'nImperv', label: 'N-Imperv', type: 'number', step: 0.001 },
             { key: 'nPerv', label: 'N-Perv', type: 'number', step: 0.001 },
             { key: 'dstoreImperv', label: 'Dstore-Imperv', unit: U('mm', 'in'), type: 'number', step: 0.01 },
@@ -962,12 +993,6 @@
             </div>`;
         }
 
-        if (type === 'SUBCATCHMENT') {
-            html += `<div class="prop-actions" style="margin-top:6px;margin-bottom:10px;">
-                <button class="tb-btn" id="prop-detect-landcover" style="width:100%;font-size:11px;" title="Sample land cover grid cells across this subcatchment polygon and compute weighted parameters">Sample Land Cover & Compute % Imperv</button>
-            </div>`;
-        }
-
         if (type === 'RAINGAGE') {
             html += `<div class="prop-actions" style="margin-top:6px;margin-bottom:10px;">
                 <button class="tb-btn tb-btn-run" id="prop-edit-raindata" style="width:100%;font-size:11px;">🌧️ Edit Rain Data / Time Series</button>
@@ -988,15 +1013,6 @@
                 if (input.dataset.bool === '1') value = value === 'true';
                 else if (input.type === 'number') value = parseFloat(value) || 0;
                 Net.updateProps(el.id, { [key]: value });
-                if (key === 'landCoverClass' && el.type === 'SUBCATCHMENT' && window.LandCoverModule) {
-                    const code = parseInt(value, 10);
-                    const isObstacle = value.includes('obstacle');
-                    if (code > 0) {
-                        window.LandCoverModule.applyToSubcatchment(el, code, { builtUpMode: isObstacle ? 'OBSTACLE' : 'PAVEMENT' });
-                        Net.updateProps(el.id, { nPerv: el.props.nPerv, nImperv: el.props.nImperv, landCoverClass: value });
-                        renderPropsPanel();
-                    }
-                }
                 // manual length edit disables auto length
                 if (key === 'length' && el.type === 'CONDUIT') {
                     Net.updateProps(el.id, { autoLength: false });
@@ -1008,29 +1024,6 @@
                 }
             });
         });
-
-        const btnDetectLandcover = document.getElementById('prop-detect-landcover');
-        if (btnDetectLandcover && el.type === 'SUBCATCHMENT') {
-            btnDetectLandcover.addEventListener('click', () => {
-                if (window.LandCoverModule && window.LandCoverModule.sampleSubcatchmentLandCover) {
-                    const res = window.LandCoverModule.sampleSubcatchmentLandCover(el, window.map);
-                    if (res) {
-                        Net.updateProps(el.id, {
-                            imperv: res.impervPct,
-                            nPerv: res.nPervWeighted,
-                            nImperv: res.nImpervWeighted
-                        });
-                        renderPropsPanel();
-                        const summaryStr = res.breakdown.map(b => `${b.pct}% ${b.name}`).join(', ');
-                        if (window.showResultsWarning) {
-                            window.showResultsWarning(`Detected Land Cover for ${el.id}: ${res.impervPct}% Imperv (${summaryStr}).`);
-                        }
-                    } else {
-                        alert('Land cover sampling requires a valid subcatchment polygon.');
-                    }
-                }
-            });
-        }
 
         const btnSampleDem = document.getElementById('prop-sample-dem');
         if (btnSampleDem && el.lngLat) {

@@ -23,7 +23,16 @@ class InpParser {
         }
         this.sections = sections;
         this.rawSections = rawSections;
-        return this.buildModel();
+        const model = this.buildModel();
+        if (Object.keys(sections).some(k=>k.startsWith('2D_'))) {
+            model.mesh2DIndexed = Mesh2DInp.parse(sections, text, model.nodes);
+            if (model.mesh2DIndexed) {
+                for (const key of Object.keys(rawSections)) if (key.startsWith('2D_')) delete rawSections[key];
+                for (const key of Object.keys(rawSections))
+                    rawSections[key] = rawSections[key].filter(line=>!/^\\s*;;\\s*(2D_ORIGIN|UNITS: SI)/i.test(line));
+            }
+        }
+        return model;
     }
 
     num(v, fallback = 0) {

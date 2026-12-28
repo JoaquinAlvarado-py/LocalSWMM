@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SWMM Chile · Modelación de drenaje urbano</title>
+<meta name="description" content="Explora redes de aguas lluvias en Chile, prepara modelos y simula drenaje urbano con LocalSWMM en tu navegador.">
+<link rel="canonical" href="https://swmm.cl/">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 system-ui,sans-serif;color:#133647;background:#f7faf8}
+a{color:#045f65;text-underline-offset:4px}
+a:focus-visible{outline:3px solid #ed9d42;outline-offset:5px}
+nav,main,footer{width:min(1140px,90%);margin:auto}
+nav,footer,.actions{display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+nav{padding:22px 0;border-bottom:1px solid #ccdeda}
+nav a{text-decoration:none;font-weight:600}
+.brand{display:flex;align-items:center;gap:10px;margin-right:auto;letter-spacing:-1px;font-weight:800;font-size:23px;color:#12384b}
+.brand svg{width:32px;color:#03837e}
+.hero{display:grid;grid-template-columns:1.12fr 1fr;align-items:center;gap:6%;padding:clamp(44px,7vw,100px) 0}
+h1,h2,h3,p,figure{margin:0}
+h1{font-size:clamp(42px,5.4vw,74px);line-height:1.03;letter-spacing:-.054em;text-wrap:balance}
+h2{font-size:clamp(28px,3vw,38px);letter-spacing:-.035em}
+h3{font-size:22px;letter-spacing:-.02em;margin-top:12px}
+p{color:#445e69}
+.intro{font-size:1.18rem;max-width:44ch;margin:24px 0}
+.actions a,.go{font-weight:650}
+.go{display:inline-block;color:white;background:#006a68;border-radius:8px;padding:14px 22px;text-decoration:none}
+.go:hover{background:#034949}
+figure{background:#103e4f;color:#dbf6f0;border-radius:20px;overflow:hidden}
+figure svg{display:block;width:100%}
+figcaption{padding:16px 24px;font-size:14px;border-top:1px solid #ffffff24}
+section{border-top:1px solid #ccdeda;padding:42px 0}
+.grid{margin-top:22px;display:grid;grid-template-columns:repeat(3,1fr);gap:36px}
+article p{margin:8px 0 16px}
+article strong{font:600 14px monospace;color:#006a68}
+footer{font-size:14px;border-top:1px solid #ccdeda;padding:26px 0 40px}
+footer p{margin-right:auto;max-width:76ch}
+@media(max-width:800px){.hero,.grid{grid-template-columns:1fr;gap:30px}.hero{padding:42px 0}nav{gap:16px;font-size:14px}.brand{font-size:20px}figure{max-width:520px}.actions{gap:18px}}
+</style>
+</head>
+<body>
+<nav aria-label="Principal">
+<a class="brand" href="/"><svg viewBox="0 0 32 36" aria-hidden="true"><path fill="currentColor" d="M16 0Q3 16 3 22a13 13 0 0 0 26 0Q29 16 16 0"/><path fill="none" stroke="white" stroke-width="2" d="M7 21q4-4 9 0t9 0M8 26q4-4 8 0t8 0"/></svg>swmm.cl</a>
+<a href="https://docs.swmm.cl/es/">Documentación</a>
+<a href="https://github.com/JoaquinAlvarado-py/LocalSWMM">GitHub ↗</a>
+</nav>
+<main>
+<div class="hero">
+<div>
+<h1>Modela el drenaje urbano de Chile</h1>
+<p class="intro">LocalSWMM te permite explorar colectores, probar una tormenta y revisar dónde se acumula el agua. Las simulaciones se ejecutan en tu navegador.</p>
+<div class="actions"><a class="go" href="https://local.swmm.cl/">Abrir LocalSWMM →</a><a href="https://docs.swmm.cl/es/how-to/08-infraestructura-chile.html">Probar una zona</a></div>
+</div>
+<figure>
+<svg viewBox="0 0 500 384" role="img" aria-label="Esquema de una red de colectores que cruza curvas de nivel y descarga en un cauce">
+<defs>
+<pattern id="g" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M0 40V0H40" stroke="#caeee9" stroke-opacity=".13" fill="none"/></pattern>
+<path id="c" d="M-42 285Q70 310 130 198T291 102T505 -2"/>
+<g id="n" fill="#113e4e" stroke="#9ceccd" stroke-width="3"><circle r="6"/></g>
+</defs>
+<rect width="500" height="384" fill="url(#g)"/>
+<g stroke="#75bbb4" stroke-opacity=".44" fill="none">
+<use href="#c" y="-142"/><use href="#c" y="-118"/><use href="#c" y="-94"/><use href="#c" y="-70"/><use href="#c" y="-46"/><use href="#c" y="-22"/><use href="#c"/><use href="#c" y="22"/><use href="#c" y="44"/><use href="#c" y="66"/><use href="#c" y="88"/><use href="#c" y="110"/><use href="#c" y="132"/><use href="#c" y="154"/><use href="#c" y="176"/><use href="#c" y="198"/><use href="#c" y="220"/>
+</g>
+<path d="M-15 347Q155 266 246 310T411 267T508 167" fill="none" stroke="#40b5dc" stroke-width="35"/>
+<path d="M-15 347Q155 266 246 310T411 267T508 167" fill="none" stroke="#c3f5ff" stroke-dasharray="12 10"/>
+<g stroke="#9ceccd" fill="none" stroke-linejoin="round">
+<path stroke-width="3" d="M56 105L148 155L177 100L265 145L315 47M96 255L148 155M221 231L265 145L354 190L400 99M365 255L354 190"/>
+<path stroke-width="6" d="M148 155L235 201L319 245L295 313"/>
+</g>
+<use href="#n" x="56" y="105"/><use href="#n" x="148" y="155"/><use href="#n" x="177" y="100"/><use href="#n" x="265" y="145"/><use href="#n" x="315" y="47"/><use href="#n" x="96" y="255"/><use href="#n" x="354" y="190"/><use href="#n" x="400" y="99"/><use href="#n" x="365" y="255"/><use href="#n" x="235" y="201"/><use href="#n" x="319" y="245"/><use href="#n" x="221" y="231"/>
+<path d="M283 303L307 303L295 324Z" fill="#ffcb75" stroke="#103e4f" stroke-width="2"/>
+</svg>
+<figcaption>Red de colectores y descarga a un cauce · Esquema ilustrativo</figcaption>
+</figure>
+</div>
+<section>
+<h2>Del catastro a la simulación</h2>
+<div class="grid">
+<article><strong>01 / CHILE</strong><h3>Explora el catastro</h3><p>Dibuja una zona sobre las capas de aguas lluvias. Revisa qué tramos están conectados y qué datos faltan para armar un modelo preliminar.</p><a href="https://docs.swmm.cl/es/how-to/08-infraestructura-chile.html">Revisar la cobertura</a></article>
+<article><strong>02 / RED 1D</strong><h3>Compara alternativas</h3><p>Abre un INP, ajusta la red y revisa los caudales, los aniegos y el balance de cada escenario.</p><a href="https://docs.swmm.cl/es/">Leer las guías</a></article>
+<article><strong>03 / SUPERFICIE 2D</strong><h3>Prueba una malla</h3><p>Explora la profundidad y la velocidad en una cuenca cerrada o simula el intercambio con un colector en el módulo experimental.</p><a href="https://docs.swmm.cl/es/how-to/09-superficie-2d.html">Seguir el ejemplo</a></article>
+</div>
+</section>
+</main>
+<footer><p>Proyecto independiente basado en <a href="https://github.com/HydroCouple/openswmm.engine">HydroCouple OpenSWMM</a>. La cobertura del catastro es parcial. Verifica datos y resultados antes de tomar decisiones de diseño.</p><a href="https://github.com/JoaquinAlvarado-py/LocalSWMM/issues">Informar un problema</a></footer>
+</body>
+</html>

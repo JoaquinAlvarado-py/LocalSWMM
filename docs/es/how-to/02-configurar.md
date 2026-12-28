@@ -2,11 +2,11 @@
 
 Configura `public/config.js` con las claves de API que la aplicación necesita para mapas, terreno y Street View.
 
-`public/config.js` está **ignorado por git** y debe existir para que el mapa funcione. Define el objeto global `CONFIG` con tres claves opcionales:
+Sin token de Mapbox la aplicación usa MapLibre GL JS y [OpenFreeMap](https://openfreemap.org/quick_start/) para el mapa de calles. El archivo opcional `public/config.js` está ignorado por Git y define el objeto global `CONFIG`.
 
 | Clave | ¿Requerida? | Se usa para | Dónde |
 |---|---|---|---|
-| `MAPBOX_ACCESS_TOKEN` | Sí (mapa) | mapas base de Mapbox GL, DEM de terreno, edificios | `app.js:10-14` (`mapboxgl.accessToken`) |
+| `MAPBOX_ACCESS_TOKEN` | Solo para Mapbox | mapas de Mapbox GL, satélite, DEM de terreno y edificios | `app.js` (`mapboxgl.accessToken`) |
 | `GOOGLE_MAPS_API_KEY` | No | superposición de Google Street View | `index.html:758-763` (cargador perezoso) |
 | `OPENTOPOGRAPHY_API_KEY` | No | endpoints de DEM de OpenTopography (COP30, USGS10m, …) | `app.js:446` |
 

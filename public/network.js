@@ -119,7 +119,9 @@
             this.options = defaultOptions();
             this.units = 'SI';
             this.title = 'Untitled SWMM Project';
+            this.chile = null;
             this.counters = {};
+            this.mesh2DIndexed = null;
             this.rawSections = {};
             this.curves = [];
             this.lidControls = [];
@@ -368,6 +370,11 @@
             if (this._nodeMap.delete(oldId)) this._nodeMap.set(newId, el);
             if (this._linkMap.delete(oldId)) this._linkMap.set(newId, el);
             if (this._subMap.delete(oldId)) this._subMap.set(newId, el);
+            if (this.mesh2DIndexed) {
+                const m = this.mesh2DIndexed;
+                for (const row of [...m.vertexNodeMap,...m.triangleNodeMap])
+                    if (row.nodeId === oldId) row.nodeId = newId;
+            }
             // fix references
             this.links.forEach(l => {
                 if (l.from === oldId) l.from = newId;
@@ -415,7 +422,16 @@
 
             this._realNodes = null;
             this._invalidateGeo();
-            this._record({ t: 'del', nodes: remNodes, links: remLinks, subs: remSubs, subPatches });
+            const removedMaps = {};
+            if (this.mesh2DIndexed) {
+                for (const key of ['vertexNodeMap','triangleNodeMap']) {
+                    const rows = this.mesh2DIndexed[key];
+                    if (!rows.some(row=>idSet.has(row.nodeId))) continue;
+                    removedMaps[key] = rows;
+                    this.mesh2DIndexed[key] = rows.filter(row=>!idSet.has(row.nodeId));
+                }
+            }
+            this._record({ t: 'del', nodes: remNodes, links: remLinks, subs: remSubs, subPatches, removedMaps });
             this.emit('delete', { ids: [...idSet] });
         }
 
@@ -430,11 +446,20 @@
             this.emit('bulk');
         }
 
+        setIndexedMesh(mesh) {
+            this.mesh2DIndexed = mesh;
+            this.commit();
+            this.emit('bulk');
+        }
+
+        clearIndexedMesh() { this.setIndexedMesh(null); }
+
         // ---------- undo / redo (command pattern with checkpoints) ----------
         serialize() {
             return {
                 version: 2,
                 title: this.title,
+                chile: this.chile,
                 units: this.units,
                 options: this.options,
                 counters: this.counters,
@@ -442,6 +467,7 @@
                 links: this.links,
                 subcatchments: this.subcatchments,
                 timeseries: this.timeseries,
+                mesh2DIndexed: this.mesh2DIndexed,
                 rawSections: this.rawSections,
                 curves: this.curves,
                 lidControls: this.lidControls,
@@ -456,6 +482,7 @@
 
         loadState(state, resetHistory = false, notify = true) {
             this.title = state.title || 'Untitled SWMM Project';
+            this.chile = state.chile || null;
             this.units = state.units || 'SI';
             this.options = Object.assign(defaultOptions(), state.options || {});
             this.counters = state.counters || {};
@@ -463,6 +490,7 @@
             this.links = state.links || [];
             this.subcatchments = state.subcatchments || [];
             this.timeseries = state.timeseries || {};
+            this.mesh2DIndexed = state.mesh2DIndexed ? Mesh2DInp.restore(state.mesh2DIndexed,this.nodes) : null;
             this.rawSections = state.rawSections || {};
             this.curves = state.curves || [];
             this.lidControls = state.lidControls || [];
@@ -602,6 +630,10 @@
                     break;
                 case 'del':
                     inv ? this._insertElements(op) : this._removeElements(op);
+                    if (this.mesh2DIndexed) {
+                        for (const [key, rows] of Object.entries(op.removedMaps || {}))
+                            this.mesh2DIndexed[key] = inv ? rows : rows.filter(row=>this.getNode(row.nodeId));
+                    }
                     (op.subPatches || []).forEach(p => {
                         const s = this.getSubcatchment(p.id);
                         if (s) Object.assign(s.props, inv ? p.before : p.after);

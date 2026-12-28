@@ -21,12 +21,12 @@ python3 server.py          # serves ./public on http://127.0.0.1:8080
 
 ## 3. Open the app
 
-Open **http://127.0.0.1:8080** in your web browser. If the basemap doesn't load, you need to add your Mapbox token to `public/config.js` — see [How to Configure Local SWMM](02-configure.md).
+Open **http://127.0.0.1:8080** in your web browser. OpenFreeMap provides the street map without a token. See [Configuration](02-configure.md) for Mapbox features.
 
 ## 4. (Optional) Install the JS tooling
 
 ```bash
-npm install                # installs triangle-wasm (dev dependency, vendored copy)
+npm install                # installs dev dependencies (docs & test tooling)
 ```
 
 ## 5. Verify with a sample model

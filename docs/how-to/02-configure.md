@@ -2,11 +2,11 @@
 
 Set up `public/config.js` with the API keys the app needs for maps, terrain, and street view.
 
-`public/config.js` is **git-ignored** and must exist for the map to work. It defines the global `CONFIG` object with three optional keys:
+Without a Mapbox token, the app uses MapLibre GL JS and [OpenFreeMap](https://openfreemap.org/quick_start/) for street maps. The optional, git-ignored file `public/config.js` defines the global `CONFIG` object.
 
 | Key | Required? | Used for | Where |
 |---|---|---|---|
-| `MAPBOX_ACCESS_TOKEN` | Yes (map) | Mapbox GL basemaps, terrain DEM, buildings | `app.js:10-14` (`mapboxgl.accessToken`) |
+| `MAPBOX_ACCESS_TOKEN` | Only for Mapbox | Mapbox GL basemaps, satellite, terrain DEM, buildings | `app.js` (`mapboxgl.accessToken`) |
 | `GOOGLE_MAPS_API_KEY` | No | Google Street View overlay | `index.html:758-763` (lazy loader) |
 | `OPENTOPOGRAPHY_API_KEY` | No | OpenTopography DEM endpoints (COP30, USGS10m, …) | `app.js:446` |
 

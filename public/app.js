@@ -7,18 +7,20 @@
     const DEFAULT_CENTER = [-71.254, -29.908]; // La Serena, Chile
     const DEFAULT_ZOOM = 15.2;
 
-    if (typeof mapboxgl !== 'undefined' && typeof CONFIG !== 'undefined') {
+    if (typeof mapboxgl !== 'undefined' && !useMapLibre) {
         mapboxgl.accessToken = CONFIG.MAPBOX_ACCESS_TOKEN;
-    } else if (typeof CONFIG === 'undefined') {
-        console.error('config.js missing! Mapbox features may fail.');
+    } else if (useMapLibre) {
+        const satellite = document.querySelector('#map-style-pills [data-style=satellite]');
+        satellite.disabled = true;
+        satellite.title = 'Requires a Mapbox access token';
     }
 
     const MAP_STYLES = {
-        streets: 'mapbox://styles/mapbox/streets-v12',
+        streets: useMapLibre ? 'https://tiles.openfreemap.org/styles/positron' : 'mapbox://styles/mapbox/streets-v12',
         satellite: 'mapbox://styles/mapbox/satellite-streets-v12',
         blank: {
             version: 8,
-            glyphs: 'mapbox://fonts/mapbox/{fontstack}/{range}.pbf',
+            glyphs: useMapLibre ? 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf' : 'mapbox://fonts/mapbox/{fontstack}/{range}.pbf',
             sources: {},
             layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#f8f9fa' } }]
         }
@@ -126,6 +128,8 @@
             getLayer: () => null,
             setLayoutProperty: () => dummyMap,
             setPaintProperty: () => dummyMap,
+            getLayoutProperty: () => null,
+            getPaintProperty: () => null,
             setFeatureState: () => dummyMap,
             doubleClickZoom: { enable: () => { }, disable: () => { } },
             dragPan: { enable: () => { }, disable: () => { } },
@@ -157,7 +161,7 @@
         if (typeof mapboxgl === 'undefined') {
             throw new Error('Mapbox GL JS library failed to load.');
         }
-        if (!mapboxgl.supported || !mapboxgl.supported({ failIfMajorPerformanceCaveat: false })) {
+        if (mapboxgl.supported && !mapboxgl.supported({ failIfMajorPerformanceCaveat: false })) {
             console.warn('Mapbox GL JS supported() returned false. Hardware acceleration or WebGL is disabled.');
         }
         map = new mapboxgl.Map({
@@ -238,6 +242,80 @@
         ['!=', ['feature-state', 'resultColor'], null], ['feature-state', 'resultColor'],
         base];
 
+    // ---------- User network layer styling (color + dim) ----------
+    // Persisted per browser; wraps the default expressions so result-driven
+    // coloring and selection highlights keep working on top.
+    const NETWORK_STYLE_DEFAULTS = {
+        nodes: { color: '#1565c0', dim: 1 },
+        links: { color: '#455a64', dim: 1 },
+        subs: { color: '#66bb6a', dim: 1 },
+        labels: { color: '#1f2933', dim: 1 },
+    };
+    // node/link base colors are type-matched; when the user picks a color we
+    // use it as the base but results still win via resultColor feature-state.
+    const NETWORK_STYLE_META = {
+        nodes: { defaultColor: NODE_COLORS.JUNCTION },
+        links: { defaultColor: LINK_COLORS.CONDUIT },
+        subs: { defaultColor: '#66bb6a' },
+        labels: { defaultColor: '#1f2933' },
+    };
+
+    function networkStyleState() {
+        let st = {};
+        try { st = JSON.parse(localStorage.getItem('swmm-network-style') || '{}'); } catch (e) { }
+        const out = {};
+        Object.keys(NETWORK_STYLE_DEFAULTS).forEach(k => {
+            const cur = st[k] || {};
+            const dflt = NETWORK_STYLE_DEFAULTS[k];
+            out[k] = {
+                color: cur.color || dflt.color,
+                dim: (cur.dim === undefined || cur.dim === null) ? dflt.dim : Number(cur.dim),
+            };
+        });
+        return out;
+    }
+    window.App.networkStyle = networkStyleState();
+
+    function applyNetworkStyleToMap() {
+        if (!map) return;
+        const st = window.App.networkStyle || networkStyleState();
+
+        if (map.getLayer('swmm-nodes-layer')) {
+            const userColor = st.nodes.color && st.nodes.color !== NETWORK_STYLE_META.nodes.defaultColor
+                ? st.nodes.color : nodeColorExpr;
+            map.setPaintProperty('swmm-nodes-layer', 'circle-color', resultOr(userColor));
+            map.setPaintProperty('swmm-nodes-layer', 'circle-opacity', st.nodes.dim);
+        }
+        if (map.getLayer('swmm-links-layer')) {
+            const userColor = st.links.color && st.links.color !== NETWORK_STYLE_META.links.defaultColor
+                ? st.links.color : linkColorExpr;
+            map.setPaintProperty('swmm-links-layer', 'line-color', resultOr(userColor));
+            map.setPaintProperty('swmm-links-layer', 'line-opacity', st.links.dim);
+        }
+        if (map.getLayer('swmm-subcatchments-fill')) {
+            map.setPaintProperty('swmm-subcatchments-fill', 'fill-color', st.subs.color);
+            map.setPaintProperty('swmm-subcatchments-fill', 'fill-opacity',
+                ['*', st.subs.dim, selectedCase(0.55, 0.45, 0.3)]);
+        }
+        if (map.getLayer('swmm-subcatchments-line')) {
+            map.setPaintProperty('swmm-subcatchments-line', 'line-color', st.subs.color);
+            map.setPaintProperty('swmm-subcatchments-line', 'line-opacity', st.subs.dim);
+        }
+        if (map.getLayer('swmm-nodes-labels')) {
+            map.setPaintProperty('swmm-nodes-labels', 'text-color', st.labels.color);
+            map.setPaintProperty('swmm-nodes-labels', 'text-opacity', st.labels.dim);
+        }
+    }
+    window.applyNetworkStyleToMap = applyNetworkStyleToMap;
+
+    window.updateNetworkLayerStyle = function (key, patch) {
+        if (!NETWORK_STYLE_DEFAULTS[key]) return;
+        const st = window.App.networkStyle;
+        st[key] = Object.assign({}, st[key] || {}, patch);
+        try { localStorage.setItem('swmm-network-style', JSON.stringify(st)); } catch (e) { }
+        applyNetworkStyleToMap();
+    };
+
     // ---------- Network layers ----------
     function ensureNetworkLayers() {
         // Draft (in-progress drawing) source
@@ -295,6 +373,7 @@
                 type: 'symbol',
                 source: 'swmm-links',
                 layout: {
+                    ...(useMapLibre ? { 'text-font': ['Noto Sans Regular'] } : {}),
                     'symbol-placement': 'line',
                     'symbol-spacing': 80,
                     'text-field': '>',
@@ -326,6 +405,7 @@
                 source: 'swmm-nodes',
                 minzoom: 14,
                 layout: {
+                    ...(useMapLibre ? { 'text-font': ['Noto Sans Regular'] } : {}),
                     'text-field': ['get', 'id'],
                     'text-size': 10,
                     'text-offset': [0, 1.3],
@@ -371,9 +451,11 @@
         // Master plan overlay
         if (window.App.masterPlan && !map.getSource('master-plan')) {
             addMasterPlanLayers(window.App.masterPlan);
+            applyMasterPlanPaint();
         }
         (window.App.importedLayers || []).forEach(addConstraintLayer);
 
+        applyNetworkStyleToMap();
         applyResultStylingIfAny();
     }
 
@@ -453,10 +535,14 @@
     function addConstraintLayer(layer) {
         if (!layer || !layer.name || !layer.geojson || map.getSource('constraint-' + layer.name)) return;
         var id = 'constraint-' + layer.name;
+        var st = layer.style || {};
+        var color = st.color || '#6b7280';
+        var op = (st.opacity === undefined || st.opacity === null) ? 1 : Number(st.opacity);
+        var vis = st.visible === false ? 'none' : 'visible';
         map.addSource(id, { type: 'geojson', data: layer.geojson });
-        map.addLayer({ id: id + '-line', type: 'line', source: id, paint: { 'line-color': '#6b7280', 'line-width': 1.5, 'line-opacity': 0.65 } }, 'swmm-subcatchments-fill');
-        map.addLayer({ id: id + '-fill', type: 'fill', source: id, filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#9ca3af', 'fill-opacity': 0.08 } }, 'swmm-subcatchments-fill');
-        map.addLayer({ id: id + '-point', type: 'circle', source: id, filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': '#6b7280', 'circle-radius': 3, 'circle-opacity': 0.75 } }, 'swmm-subcatchments-fill');
+        map.addLayer({ id: id + '-line', type: 'line', source: id, layout: { visibility: vis }, paint: { 'line-color': color, 'line-width': 1.5, 'line-opacity': 0.65 * op } }, 'swmm-subcatchments-fill');
+        map.addLayer({ id: id + '-fill', type: 'fill', source: id, layout: { visibility: vis }, filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': color, 'fill-opacity': 0.08 * op } }, 'swmm-subcatchments-fill');
+        map.addLayer({ id: id + '-point', type: 'circle', source: id, layout: { visibility: vis }, filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': color, 'circle-radius': 3, 'circle-opacity': 0.75 * op } }, 'swmm-subcatchments-fill');
     }
     window.addConstraintLayer = addConstraintLayer;
 
@@ -467,6 +553,98 @@
         });
         if (map.getSource('master-plan')) map.removeSource('master-plan');
         if (geojson) addMasterPlanLayers(geojson);
+        if (window.LayerTree && window.LayerTree.refresh) window.LayerTree.refresh();
+    };
+
+    // ---------- Uploaded overlay layer management (dim / hide / recolor) ----------
+    function overlayDefaults(style) {
+        style = style || {};
+        return {
+            visible: style.visible !== false,
+            opacity: (style.opacity === undefined || style.opacity === null) ? 1 : Number(style.opacity),
+            color: style.color || '#6b7280',
+        };
+    }
+
+    function applyMasterPlanPaint() {
+        var st = overlayDefaults(window.App.masterPlanStyle);
+        var vis = st.visible ? 'visible' : 'none';
+        if (map.getLayer('master-plan-line')) {
+            map.setLayoutProperty('master-plan-line', 'visibility', vis);
+            map.setPaintProperty('master-plan-line', 'line-color', st.color);
+            map.setPaintProperty('master-plan-line', 'line-opacity', 0.7 * st.opacity);
+        }
+        if (map.getLayer('master-plan-fill')) {
+            map.setLayoutProperty('master-plan-fill', 'visibility', vis);
+            map.setPaintProperty('master-plan-fill', 'fill-color', st.color);
+            map.setPaintProperty('master-plan-fill', 'fill-opacity', 0.15 * st.opacity);
+        }
+        if (map.getLayer('master-plan-points')) {
+            map.setLayoutProperty('master-plan-points', 'visibility', vis);
+            map.setPaintProperty('master-plan-points', 'circle-color', st.color);
+            map.setPaintProperty('master-plan-points', 'circle-opacity', 0.7 * st.opacity);
+        }
+    }
+
+    function persistImportedLayers() {
+        if (window.Net) {
+            window.Net.importedLayers = window.App.importedLayers || [];
+            window.Net.commit();
+        }
+    }
+
+    window.updateOverlayLayer = function (name, patch) {
+        var layer = (window.App.importedLayers || []).find(l => l.name === name);
+        if (!layer) return;
+        layer.style = Object.assign(overlayDefaults(layer.style), patch);
+        var id = 'constraint-' + name;
+        var st = overlayDefaults(layer.style);
+        var vis = st.visible ? 'visible' : 'none';
+        if (map.getLayer(id + '-line')) {
+            map.setLayoutProperty(id + '-line', 'visibility', vis);
+            map.setPaintProperty(id + '-line', 'line-color', st.color);
+            map.setPaintProperty(id + '-line', 'line-opacity', 0.65 * st.opacity);
+        }
+        if (map.getLayer(id + '-fill')) {
+            map.setLayoutProperty(id + '-fill', 'visibility', vis);
+            map.setPaintProperty(id + '-fill', 'fill-color', st.color);
+            map.setPaintProperty(id + '-fill', 'fill-opacity', 0.08 * st.opacity);
+        }
+        if (map.getLayer(id + '-point')) {
+            map.setLayoutProperty(id + '-point', 'visibility', vis);
+            map.setPaintProperty(id + '-point', 'circle-color', st.color);
+            map.setPaintProperty(id + '-point', 'circle-opacity', 0.75 * st.opacity);
+        }
+        persistImportedLayers();
+    };
+
+    window.removeOverlayLayer = function (name) {
+        window.App.importedLayers = (window.App.importedLayers || []).filter(l => l.name !== name);
+        var id = 'constraint-' + name;
+        [id + '-line', id + '-fill', id + '-point'].forEach(l => { if (map.getLayer(l)) map.removeLayer(l); });
+        if (map.getSource(id)) map.removeSource(id);
+        persistImportedLayers();
+        if (window.LayerTree && window.LayerTree.refresh) window.LayerTree.refresh();
+    };
+
+    window.zoomToOverlayLayer = function (name) {
+        var layer = (window.App.importedLayers || []).find(l => l.name === name);
+        if (layer && window.Importers && window.Importers.fitToGeoJSON) window.Importers.fitToGeoJSON(layer.geojson);
+    };
+
+    window.updateMasterPlanStyle = function (patch) {
+        window.App.masterPlanStyle = Object.assign(overlayDefaults(window.App.masterPlanStyle), patch);
+        applyMasterPlanPaint();
+    };
+
+    window.zoomToMasterPlan = function () {
+        if (window.App.masterPlan && window.Importers && window.Importers.fitToGeoJSON) {
+            window.Importers.fitToGeoJSON(window.App.masterPlan);
+        }
+    };
+
+    window.removeMasterPlan = function () {
+        window.setMasterPlan(null);
     };
 
     // ---------- 3D extras (terrain + buildings) ----------
@@ -474,7 +652,7 @@
         if (map.setTerrain) map.setTerrain(null);
         if (map.setFog) map.setFog(null);
         if (window.App.is3D) {
-            if (window.App.currentStyle !== 'blank') {
+            if (window.App.currentStyle !== 'blank' && !useMapLibre) {
                 add3DBuildings();
             }
             if (map.getPitch() < 30) map.easeTo({ pitch: 55, duration: 800 });
@@ -486,51 +664,6 @@
     }
     window.apply3D = apply3D;
 
-    function toggleLandCoverLayer(visible) {
-        if (!map) return;
-        const layerId = 'mapbox-landcover-layer';
-
-        if (visible) {
-            if (!map.getLayer(layerId)) {
-                let beforeId = null;
-                const layers = map.getStyle().layers || [];
-                for (const l of layers) {
-                    if (l.id.startsWith('swmm-') || l.id.startsWith('node-') || l.id.startsWith('link-') || l.id.startsWith('subcatchment-')) {
-                        beforeId = l.id;
-                        break;
-                    }
-                }
-                map.addLayer({
-                    id: layerId,
-                    type: 'fill',
-                    source: 'composite',
-                    'source-layer': 'landuse',
-                    paint: {
-                        'fill-color': [
-                            'match', ['get', 'class'],
-                            'wood', '#006400',
-                            'agriculture', '#f0d66d',
-                            'grass', '#8fbc5a',
-                            'scrub', '#b1a46f',
-                            'park', '#72b05a',
-                            'school', '#d9c7a7',
-                            'hospital', '#e8b4b8',
-                            'industrial', '#b7a9a1',
-                            '#a8bf8c'
-                        ],
-                        'fill-opacity': 0.72,
-                        'fill-outline-color': 'rgba(70, 90, 55, 0.35)'
-                    }
-                }, beforeId);
-            } else {
-                map.setLayoutProperty(layerId, 'visibility', 'visible');
-            }
-        } else if (map.getLayer(layerId)) {
-            map.setLayoutProperty(layerId, 'visibility', 'none');
-        }
-    }
-    window.toggleLandCoverLayer = toggleLandCoverLayer;
-
     // ---------- DEM Terrain Sampling Functions ----------
     window.sampleDEMElevationAsync = async function (lngLat) {
         if (!map) return null;
@@ -540,9 +673,16 @@
         const apiKey = (apiKeyInput && apiKeyInput.value.trim()) || (window.CONFIG && window.CONFIG.OPENTOPOGRAPHY_API_KEY) || '';
 
         // Try OpenTopography API if selected
-        if (demSource !== 'MAPBOX' && window.LandCoverModule) {
+        if (demSource !== 'MAPBOX') {
             try {
-                const url = window.LandCoverModule.getOpenTopographyPointUrl(lngLat[1], lngLat[0], demSource, apiKey);
+                const params = new URLSearchParams({
+                    demtype: demSource,
+                    latitude: lngLat[1].toFixed(6),
+                    longitude: lngLat[0].toFixed(6),
+                    outputFormat: 'JSON'
+                });
+                if (apiKey) params.append('API_Key', apiKey);
+                const url = 'https://portal.opentopography.org/API/pointElevation?' + params.toString();
                 const res = await fetch(url);
                 if (res.ok) {
                     const data = await res.json();
@@ -559,6 +699,7 @@
         }
 
         // Fallback or default to Mapbox DEM
+        if (useMapLibre) return null;
         try {
             if (!map.getSource('terrain-dem')) {
                 map.addSource('terrain-dem', {
@@ -589,7 +730,7 @@
     };
 
     window.sampleDEMElevation = function (lngLat) {
-        if (!map) return null;
+        if (!map || useMapLibre) return null;
         try {
             if (!map.getSource('terrain-dem')) {
                 map.addSource('terrain-dem', {
@@ -702,8 +843,9 @@
 
     // ---------- Style switching ----------
     window.setMapStyle = function (styleKey) {
+        if (useMapLibre && styleKey === 'satellite') return;
         window.App.currentStyle = styleKey;
-        map.setStyle(MAP_STYLES[styleKey]);
+        map.setStyle(MAP_STYLES[styleKey], {diff:false});
         // network layers re-added on style.load
     };
 
@@ -735,7 +877,7 @@
 
     // ---------- Fit view to network ----------
     window.fitToNetwork = function () {
-        const coords = Net.bounds();
+        const coords = Net.mesh2DIndexed && !Net.nodeCount ? window.MeshView.bounds() : Net.bounds();
         if (!coords || !coords.length) return;
         const validCoords = coords.filter(c => c && c.length >= 2 && !isNaN(c[0]) && !isNaN(c[1]));
         if (!validCoords.length) return;
@@ -774,6 +916,8 @@
 
     window.openProjectionModal = function (model) {
         pendingImportModel = model;
+        // preselect the UTM zone under the current map view
+        if (window.EpsgSuggest) window.EpsgSuggest();
         projectionModal.classList.remove('hidden');
     };
 
@@ -851,6 +995,7 @@
             normalizeLocalCoords(model);
         }
 
+        if (model.mesh2DIndexed && !model.mesh2DIndexed.origin && coordType === 'utm') model.mesh2DIndexed.epsg = epsgCode;
         window.loadModelIntoNetwork(model);
     }
     window.applyProjectionAndLoad = applyProjectionAndLoad;
@@ -867,6 +1012,7 @@
                 links: model.links || [],
                 subcatchments: model.subcatchments || [],
                 timeseries: model.timeseries || {},
+                mesh2DIndexed: model.mesh2DIndexed || null,
                 rawSections: model.rawSections || {},
                 importedLayers: model.importedLayers || []
             };
@@ -903,24 +1049,6 @@
         window.clearSelection && window.clearSelection();
         setTimeout(() => window.fitToNetwork(), 100);
     };
-
-    // WASM simulation run
-    let swmmModulePromise = null;
-    function getSwmmModule() {
-        if (!swmmModulePromise) {
-            const factory = (typeof createModule === 'function') ? createModule : null;
-            if (!factory) {
-                return Promise.reject(new Error('SWMM WASM engine not found (swmm6wasm.js missing).'));
-            }
-            // Pass noInitialRun: true so it doesn't crash trying to call main() on load
-            swmmModulePromise = factory({
-                noInitialRun: true,
-                print: (text) => console.log('SWMM:', text),
-                printErr: (text) => console.warn('SWMM Err:', text)
-            });
-        }
-        return swmmModulePromise;
-    }
 
     // ---------- top middle progress bar helper (deprecated: replaced by Run Status modal) ----------
     window.showTopProgress = function () {};
@@ -974,7 +1102,7 @@
         return new Promise((resolve, reject) => {
             let worker = null;
             try {
-                worker = new Worker('parseWorker.js?v=' + (typeof BUILD_STAMP !== 'undefined' ? BUILD_STAMP : Date.now()));
+                worker = new Worker('parseWorker.js?v=mesh2-' + (typeof BUILD_STAMP !== 'undefined' ? BUILD_STAMP : Date.now()));
             } catch (e) {
                 try { resolve(window.inpParser.parse(text)); }
                 catch (err) { reject(err); }
@@ -982,6 +1110,7 @@
             }
             worker.onmessage = (ev) => {
                 const msg = ev.data || {};
+                if (msg.type === 'done' || msg.type === 'error') worker.terminate();
                 if (msg.type === 'progress') {
                     window.updateLoadingOverlay(msg.pct, msg.stage);
                 } else if (msg.type === 'done') {
@@ -1002,24 +1131,6 @@
         });
     };
 
-    // ---------- simulation in a Web Worker ----------
-    // One persistent worker: it fetches + compiles the engine binary once
-    // (started at page load, below) and each run only re-instantiates it.
-    // ---------- simulation in a Web Worker ----------
-    // One persistent worker: it fetches + compiles the engine binary once
-    // (started at page load, below) and each run only re-instantiates it.
-    let simWorker = null;
-    function getSimWorker() {
-        if (!simWorker) {
-            simWorker = new Worker('simWorker.js?v=' + (typeof BUILD_STAMP !== 'undefined' ? BUILD_STAMP : Date.now()));
-            simWorker.onerror = () => {
-                try { simWorker.terminate(); } catch (e) { }
-                simWorker = null;
-            };
-        }
-        return simWorker;
-    }
-
     // --- Run Status Modal Elements & Handlers ---
     const runStatusModal = document.getElementById('run-status-modal');
     const runStatusMinimized = document.getElementById('run-status-minimized');
@@ -1039,43 +1150,67 @@
     }
 
     function hideRunStatusModals() {
-        if (runStatusModal) runStatusModal.classList.add('hidden');
+        if (runStatusModal) {
+            runStatusModal.classList.add('hidden');
+            const banner = runStatusModal.querySelector('.computing-text');
+            if (banner) banner.textContent = 'Computing ...';
+        }
         if (runStatusMinimized) runStatusMinimized.classList.add('hidden');
     }
 
+    let simWorker = null;
+    let cancelRun = null;
     let simProgressTimer = null;
 
-    function parseSimDurationInDays(inpText) {
-        let startDateStr = '01/01/2000', startTimeStr = '00:00:00';
-        let endDateStr = '01/02/2000', endTimeStr = '00:00:00';
+    function formatDaysHrsMin(daysFraction) {
+        const d = Math.max(0, daysFraction || 0);
+        const days = Math.floor(d);
+        const remHoursFrac = (d - days) * 24;
+        const hours = Math.floor(remHoursFrac);
+        const minutes = Math.floor((remHoursFrac - hours) * 60);
+        const hrsMinStr = String(hours).padStart(2, '0') + ':' + String(minutes).padStart(2, '0');
+        return { days, hrsMinStr };
+    }
 
-        const lines = (inpText || '').split(/\r?\n/);
+    function parseSimDurationInDays(inpText) {
+        const opt = {};
         let inOptions = false;
-        for (let line of lines) {
-            let clean = line.replace(/;.*$/, '').trim();
-            if (clean.startsWith('[') && clean.endsWith(']')) {
-                inOptions = (clean.toUpperCase() === '[OPTIONS]');
+        for (let line of String(inpText || '').split(/\r?\n/)) {
+            line = line.replace(/;.*$/, '').trim();
+            if (!line) continue;
+            if (line.startsWith('[') && line.endsWith(']')) {
+                inOptions = (line.toUpperCase() === '[OPTIONS]');
                 continue;
             }
-            if (inOptions && clean) {
-                const parts = clean.split(/\s+/);
-                const key = (parts[0] || '').toUpperCase();
-                const val = parts.slice(1).join(' ');
-                if (key === 'START_DATE') startDateStr = val;
-                if (key === 'START_TIME') startTimeStr = val;
-                if (key === 'END_DATE') endDateStr = val;
-                if (key === 'END_TIME') endTimeStr = val;
+            if (inOptions) {
+                const parts = line.split(/\s+/);
+                opt[parts[0].toUpperCase()] = parts.slice(1).join(' ');
             }
         }
-
-        try {
-            const startMs = Date.parse(`${startDateStr} ${startTimeStr}`);
-            const endMs = Date.parse(`${endDateStr} ${endTimeStr}`);
-            if (!isNaN(startMs) && !isNaN(endMs) && endMs > startMs) {
-                return (endMs - startMs) / (1000 * 60 * 60 * 24);
+        const toMs = (d) => {
+            if (!d) return null;
+            const p = String(d).split(/[/-]/).map(Number);
+            if (p.length !== 3 || p.some(isNaN)) return null;
+            if (p[0] > 1000) return Date.UTC(p[0], p[1] - 1, p[2]);
+            return Date.UTC(p[2], p[0] - 1, p[1]);
+        };
+        const toSec = (t, dflt) => {
+            if (t === undefined || t === '') return dflt;
+            if (String(t).includes(':')) {
+                const p = String(t).split(':').map(Number);
+                if (p.some(isNaN)) return dflt;
+                return (p[0] || 0) * 3600 + (p[1] || 0) * 60 + (p[2] || 0);
             }
-        } catch (e) { }
-        return 1.0;
+            const v = Number(t);
+            return isNaN(v) ? dflt : v;
+        };
+        const startMs = toMs(opt.START_DATE);
+        if (startMs === null) return 1.0;
+        const endMs = toMs(opt.END_DATE) ?? startMs;
+        const dfltEndTime = (endMs === startMs) ? 86400 : 0;
+        const durSec = ((endMs + toSec(opt.END_TIME, dfltEndTime) * 1000)
+            - (startMs + toSec(opt.START_TIME, 0) * 1000)) / 1000;
+        return durSec > 0 ? durSec / 86400 : 1.0;
     }
 
     function stopSimulationWorker() {
@@ -1086,6 +1221,8 @@
         if (simWorker) {
             try { simWorker.terminate(); } catch (e) { }
             simWorker = null;
+            cancelRun?.();
+            cancelRun = null;
         }
         hideRunStatusModals();
         window.hideTopProgress(false);
@@ -1167,50 +1304,77 @@
         return 3500;
     }
 
-    function runSimulationInWorker(inpText, targetDurationMs) {
+    function runSimulationInWorker(inpText, targetDurationMs, surface) {
         return new Promise((resolve, reject) => {
             let worker = null;
             try {
-                worker = getSimWorker();
+                simWorker = worker = new Worker('simWorker.js?v=mesh1-' + (typeof BUILD_STAMP !== 'undefined' && BUILD_STAMP !== 'dev' ? BUILD_STAMP : 'ec79ccb5'));
             } catch (e) {
-                reject(e); // caller falls back to main-thread run
+                reject(e);
                 return;
             }
 
+            cancelRun = () => reject(new DOMException('Simulation stopped by user.', 'AbortError'));
             // Show Run Status Modal
+            const bannerText = runStatusModal ? runStatusModal.querySelector('.computing-text') : null;
+            if (bannerText) bannerText.textContent = 'Computing ...';
             updateRunStatusUI(0, 0, '00:00');
             if (runStatusModal) runStatusModal.classList.remove('hidden');
 
             const totalDays = parseSimDurationInDays(inpText);
             const simStartTime = Date.now();
+            let realProgress = null;   // { fraction, elapsedDays, totalDays, phase, at }
 
             if (simProgressTimer) clearInterval(simProgressTimer);
 
             simProgressTimer = setInterval(() => {
                 const elapsed = Date.now() - simStartTime;
-                let frac = 0;
-                if (elapsed <= targetDurationMs) {
+                let frac = null;
+                let currDays = 0;
+
+                // Prefer the engine's actual simulated time from worker chunks.
+                if (realProgress) {
+                    frac = Math.min(0.999, realProgress.fraction);
+                    currDays = (typeof realProgress.elapsedDays === 'number')
+                        ? realProgress.elapsedDays
+                        : (frac * totalDays);
+                } else if (elapsed <= targetDurationMs) {
                     frac = (elapsed / targetDurationMs) * 0.95;
+                    currDays = frac * totalDays;
                 } else {
                     const extra = elapsed - targetDurationMs;
                     frac = 0.95 + 0.04 * (1 - Math.exp(-extra / 8000));
+                    currDays = frac * totalDays;
                 }
 
-                let percent = Math.min(99, Math.floor(frac * 100));
-                let currDaysFrac = Math.min(1.0, frac) * totalDays;
-                let days = Math.floor(currDaysFrac);
-                let remHoursFrac = (currDaysFrac - days) * 24;
-                let hours = Math.floor(remHoursFrac);
-                let minutes = Math.floor((remHoursFrac - hours) * 60);
-                let hrsMinStr = String(hours).padStart(2, '0') + ':' + String(minutes).padStart(2, '0');
+                let percent = (realProgress && realProgress.phase === 'report')
+                    ? 99
+                    : Math.min(99, Math.floor(frac * 100));
 
+                const { days, hrsMinStr } = formatDaysHrsMin(currDays);
                 updateRunStatusUI(percent, days, hrsMinStr);
             }, 60);
 
             worker.onmessage = (ev) => {
                 const msg = ev.data || {};
+                if (msg.type === 'done' || msg.type === 'error') {
+                    worker.terminate();
+                    if (simWorker === worker) { simWorker = null; cancelRun = null; }
+                }
                 if (msg.type === 'progress') {
-                    // Ignore background worker progress if timer is running smooth
+                    // engine-reported simulated time (fraction of total duration)
+                    if (typeof msg.fraction === 'number' && isFinite(msg.fraction)) {
+                        realProgress = {
+                            fraction: msg.fraction,
+                            elapsedDays: msg.elapsedDays,
+                            totalDays: msg.totalDays || totalDays,
+                            phase: msg.phase || null,
+                            at: Date.now()
+                        };
+                        if (msg.phase === 'report' && bannerText) {
+                            bannerText.textContent = 'Writing report ...';
+                        }
+                    }
                 } else if (msg.type === 'log') {
                     console.log('SWMM:', msg.text);
                 } else if (msg.type === 'err') {
@@ -1221,9 +1385,11 @@
                     }
                 } else if (msg.type === 'done') {
                     if (simProgressTimer) { clearInterval(simProgressTimer); simProgressTimer = null; }
-                    updateRunStatusUI(100, Math.floor(totalDays), '23:59');
+                    const effectiveTotalDays = (realProgress && realProgress.totalDays) ? realProgress.totalDays : totalDays;
+                    const { days: finalDays, hrsMinStr: finalHrsMin } = formatDaysHrsMin(effectiveTotalDays);
+                    updateRunStatusUI(100, finalDays, finalHrsMin);
                     setTimeout(() => hideRunStatusModals(), 250);
-                    resolve({ rpt: msg.rpt, outBuffer: msg.outBuffer });
+                    resolve(msg);
                 } else if (msg.type === 'error') {
                     if (simProgressTimer) { clearInterval(simProgressTimer); simProgressTimer = null; }
                     hideRunStatusModals();
@@ -1234,113 +1400,29 @@
                 if (simProgressTimer) { clearInterval(simProgressTimer); simProgressTimer = null; }
                 hideRunStatusModals();
                 try { worker.terminate(); } catch (err) { }
-                if (simWorker === worker) simWorker = null;
+
+                if (simWorker === worker) { simWorker = null; cancelRun = null; }
                 reject(new Error(e.message || 'Simulation worker failed to start.'));
             };
-            worker.postMessage({ type: 'run', inpText, targetDurationMs });
+            worker.postMessage({ type: 'run', inpText, targetDurationMs, surface });
         });
-    }
-
-    // pre-warm: compile the engine while the user is still editing
-    try { getSimWorker(); } catch (e) { }
-
-    // Main-thread fallback (previous behavior) for environments without workers
-    async function runSimulationOnMainThread(inpText) {
-        updateRunStatusUI(0, 0, '00:00');
-        if (runStatusModal) runStatusModal.classList.remove('hidden');
-
-        const Module = await getSwmmModule();
-        // let the UI paint before the synchronous run blocks the thread
-        await new Promise(r => setTimeout(r, 50));
-
-        Module.FS.writeFile('/in.inp', inpText);
-        try {
-            let ran = false;
-            const hasEngineCreate = typeof Module._swmm_engine_create === 'function';
-            if (hasEngineCreate && typeof Module.cwrap === 'function') {
-                const create = Module.cwrap('swmm_engine_create', 'number', []);
-                const open = Module.cwrap('swmm_engine_open', 'number', ['number', 'string', 'string', 'string', 'number']);
-                const initialize = Module.cwrap('swmm_engine_initialize', 'number', ['number']);
-                const start = Module.cwrap('swmm_engine_start', 'number', ['number', 'number']);
-                const stride = Module.cwrap('swmm_engine_stride', 'number', ['number', 'number', 'number']);
-                const end = Module.cwrap('swmm_engine_end', 'number', ['number']);
-                const report = Module.cwrap('swmm_engine_report', 'number', ['number']);
-                const close = Module.cwrap('swmm_engine_close', 'number', ['number']);
-                const destroy = Module.cwrap('swmm_engine_destroy', null, ['number']);
-
-                const engine = create();
-                const openRes = open(engine, '/in.inp', '/rpt.rpt', '/out.out', 0);
-                if (openRes !== 0) throw new Error('SWMM engine open failed with status code ' + openRes);
-                initialize(engine);
-                start(engine, 1);
-                const elapsedPtr = Module._malloc ? Module._malloc(8) : 0;
-                stride(engine, 10000000, elapsedPtr);
-                if (elapsedPtr && typeof Module._free === 'function') Module._free(elapsedPtr);
-                end(engine);
-                report(engine);
-                close(engine);
-                destroy(engine);
-                ran = true;
-            } else if (typeof Module.callMain === 'function') {
-                console.log('Running via callMain');
-                Module.callMain(['/in.inp', '/rpt.rpt', '/out.out']);
-                ran = true;
-            } else {
-                // Safely check for ccall to avoid getter aborts in newer Emscripten
-                let hasCCall = false;
-                try { hasCCall = typeof Module.ccall === 'function'; } catch (e) { }
-
-                if (hasCCall && typeof Module._swmm_run === 'function') {
-                    console.log('Running via ccall(swmm_run)');
-                    Module.ccall('swmm_run', 'number', ['string', 'string', 'string'], ['/in.inp', '/rpt.rpt', '/out.out']);
-                    ran = true;
-                } else if (typeof Module.run === 'function') {
-                    console.log('Running via run (fallback)');
-                    Module.run(['/in.inp', '/rpt.rpt', '/out.out']);
-                    ran = true;
-                }
-            }
-
-            if (!ran) {
-                throw new Error('No entry point found in SWMM WebAssembly module.');
-            }
-
-        } catch (e) {
-            // Emscripten's exit() throws — a report may still exist
-            console.warn('SWMM engine exit:', e);
-        }
-
-        let rpt = '';
-        try {
-            rpt = Module.FS.readFile('/rpt.rpt', { encoding: 'utf8' });
-        } catch (err) {
-            hideRunStatusModals();
-            throw new Error('Simulation produced no report file.');
-        }
-
-        let outBuffer = null;
-        try {
-            const outBytes = Module.FS.readFile('/out.out');
-            outBuffer = outBytes.buffer.slice(outBytes.byteOffset, outBytes.byteOffset + outBytes.byteLength);
-        } catch (err) {
-            console.warn('Simulation produced no binary .out file.');
-        }
-
-        hideRunStatusModals();
-        return { rpt, outBuffer };
     }
 
     window.runSimulation = async function () {
         const btnRun = document.getElementById('btn-run');
-        if (Net.nodeCount === 0) {
+        const simulate2D=!!Net.mesh2DIndexed && (!Net.nodeCount || Net.mesh2DIndexed.enabled!==false);
+        if (!simulate2D && Net.nodeCount === 0) {
             window.showResultsWarning('Build a network with at least one node before running.');
             return;
         }
-        if (!Net.nodes.some(n => n.type === 'OUTFALL')) {
+        if (!simulate2D && !Net.nodes.some(n => n.type === 'OUTFALL')) {
             window.showResultsWarning('The network needs at least one outfall node.');
             return;
         }
-        const inpText = window.inpExporter.generateInp(Net);
+        let inpText;
+        try { inpText = window.inpExporter.generateInp(Net,simulate2D); }
+        catch (err) { window.showResultsWarning(err.message); return; }
+        window.dispatchEvent(new Event('swmm:runstart'));
         btnRun.disabled = true;
         btnRun.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/></svg> Running…';
         
@@ -1354,18 +1436,11 @@
         const simStartTime = Date.now();
 
         try {
-            let result;
-            try {
-                // Preferred: run in a worker so the UI stays interactive
-                result = await runSimulationInWorker(inpText, targetDuration);
-            } catch (workerErr) {
-                console.warn('Simulation worker unavailable, running on main thread:', workerErr);
-                result = await runSimulationOnMainThread(inpText);
-            }
-
+            const result = await runSimulationInWorker(inpText, targetDuration, simulate2D);
             const { rpt, outBuffer } = result;
+            if (result.surface) window.MeshView.results(result, inpText, simStartTime);
 
-            if (outBuffer && window.SWMMOutParser) {
+            if (outBuffer && window.SWMMOutParser && (!result.surface || Net.nodeCount > 0)) {
                 const outParser = new window.SWMMOutParser(outBuffer);
                 outParser.parse();
                 window.App.outData = outParser;
@@ -1374,12 +1449,13 @@
             }
 
             window.App.lastRunReport = rpt;
-            console.log(rpt);
             window.displayResults(rpt, window.App.outData);
+            window.dispatchEvent(new CustomEvent('swmm:results', { detail: { rpt, inpText } }));
 
             // Save actual duration for subsequent runs
             window.App.lastSimDuration = Date.now() - simStartTime;
         } catch (err) {
+            if (err.name === 'AbortError') return;
             console.error('Simulation failed:', err);
             window.showResultsWarning('Simulation failed: ' + err.message);
         } finally {

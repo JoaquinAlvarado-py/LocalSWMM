@@ -1,6 +1,6 @@
 # LocalSWMM Documentation
 
-LocalSWMM is a web application for 1D hydraulic modeling and simulation of stormwater and wastewater networks. The core of this project is based on the [HydroCouple OpenSWMM engine](https://www.hydrocouple.org/openswmm.engine/), which was compiled to WebAssembly and runs entirely in the browser.
+LocalSWMM runs 1D drainage networks, triangular 2D meshes and coupled models in the browser using [HydroCouple OpenSWMM](https://github.com/HydroCouple/openswmm.engine) compiled to WebAssembly. Use **Malla 2D** to edit mesh and coupling settings and **Run** to simulate the active project. **Visor 2D** opens standalone examples. See the [Spanish walkthrough](es/how-to/09-superficie-2d).
 
 The following documentation has been redacted by the author based on [Diátaxis](https://diataxis.fr/), which divides documentation by the user needs into four quadrants:
 
