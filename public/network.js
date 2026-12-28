@@ -121,6 +121,7 @@
             this.title = 'Untitled SWMM Project';
             this.chile = null;
             this.counters = {};
+            this.inputBundle = null;
             this.mesh2DIndexed = null;
             this.rawSections = {};
             this.curves = [];
@@ -468,6 +469,7 @@
                 subcatchments: this.subcatchments,
                 timeseries: this.timeseries,
                 mesh2DIndexed: this.mesh2DIndexed,
+                inputBundle: this.inputBundle,
                 rawSections: this.rawSections,
                 curves: this.curves,
                 lidControls: this.lidControls,
@@ -490,6 +492,7 @@
             this.links = state.links || [];
             this.subcatchments = state.subcatchments || [];
             this.timeseries = state.timeseries || {};
+            this.inputBundle = state.inputBundle || null;
             this.mesh2DIndexed = state.mesh2DIndexed ? Mesh2DInp.restore(state.mesh2DIndexed,this.nodes) : null;
             this.rawSections = state.rawSections || {};
             this.curves = state.curves || [];

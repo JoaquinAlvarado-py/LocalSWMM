@@ -7,7 +7,7 @@ El motor usa [HydroCouple ec79ccb5](https://github.com/HydroCouple/openswmm.engi
 - Emscripten 7.0.5, C++20, OpenMP y pthreads. El grupo inicial es de cuatro workers. El número de hilos que usa el motor depende del modelo y del entorno. El servidor debe permitir [memoria compartida y aislamiento de origen](https://emscripten.org/docs/porting/pthreads.html).
 - El cálculo ocurre en un worker dedicado. Al terminar o cancelar se libera ese worker con sus hilos. La interfaz recibe copias transferibles de la malla y los resultados. La descarga de la aplicación y las consultas cartográficas pueden usar la red.
 - **Malla 2D** incorpora la superficie al modelo activo y **Run** ejecuta el proyecto. **Visor 2D** abre casos independientes. [Guía de uso](docs/es/how-to/09-superficie-2d.md).
-- La extracción se hace con la API C antes de cerrar el enrutador de superficie. El visor ofrece profundidad máxima, profundidad final y velocidad máxima. El CSV contiene centroides y valores por triángulo. El RPT incluye los balances del motor. El OUT conserva la salida convencional. La salida HDF5 y los complementos dinámicos quedan fuera de esta compilación.
+- La extracción se hace con la API C antes de cerrar el enrutador de superficie. El visor ofrece profundidad máxima, profundidad final y velocidad máxima. El CSV contiene coordenadas medias de vértices y valores por celda. El RPT incluye los balances del motor. El OUT conserva la salida convencional. La salida HDF5 y los complementos dinámicos quedan fuera de esta compilación.
 - El proceso verifica estados del motor, avance del tiempo y cantidad de triángulos. El panel comprueba opciones incompatibles e índices fuera de rango. Estos controles dejan pendiente la revisión hidráulica y topológica del proyecto.
 
 ## Comparación con el WASM de HydroCouple
@@ -17,10 +17,10 @@ La [documentación de HydroCouple](https://www.hydrocouple.org/docs.html#openswm
 | Aspecto | LocalSWMM en esta revisión | WASM oficial consultado |
 |---|---|---|
 | Interfaz | API C y worker de la aplicación | Interfaz TypeScript, acceso de bajo nivel y API Surface2D |
-| Superficie | Malla triangular, lluvia e intercambio por vértice o triángulo | Triángulos, cuadriláteros, edición programática y más operaciones en tiempo de ejecución |
+| Superficie | Triángulos y cuadriláteros, lluvia e intercambio por vértice o celda | Triángulos, cuadriláteros, edición programática y más operaciones en tiempo de ejecución |
 | CPU | WASM con pthreads y OpenMP | La configuración publicada emplea CPU y ofrece compilación con hilos como opción |
 | GPU | Visor WebGPU con alternativa Canvas | La compilación opcional con hilos y WebGPU ofrece marcha 2D en f32, con retorno a CPU según el modelo y la disponibilidad |
-| Archivos | INP autónomo, OUT, RPT y extracción por API a CSV | Incluye opciones HDF5 y GeoPackage |
+| Archivos | INP, 2DM, DAT, OUT, RPT y extracción por API a CSV | Incluye opciones HDF5 y GeoPackage |
 
 Fuentes directas en la [guía de superficie](https://www.hydrocouple.org/openswmm.engine.wasm/guide/surface-2d.html) y la [configuración de compilación oficial](https://github.com/HydroCouple/openswmm.engine.wasm/blob/988fb6a3dbbf2e16a4f394d544aa3ed3692026c5/docs/development/building.md). Para evaluar la marcha en GPU conviene comparar primero esa implementación oficial con las mismas entradas y la misma ventana. El motor local ya resuelve los dos dominios en una única instancia. La evaluación de rendimiento entre ambos binarios queda pendiente.
 
@@ -50,6 +50,7 @@ El script extrae una copia del código fijado y usa el objetivo CMake de HydroCo
 | Red DYNWAVE y 8 triángulos | El aporte de S1 transfirió 942,746 m³ a la superficie. |
 | Red FV y 8 triángulos | S1 transfirió 969,896 m³ a la malla. En un ensayo independiente con lluvia y sin aporte externo, la red captó 157,947 m³. |
 | Dos nodos en un triángulo | Ingresaron 1.057,244 m³ por sobrecarga y la red captó 623,095 m³. La malla retuvo 434,149 m³. |
+| Bellinge original de HydroCouple, 27.628 celdas | En seis horas simuladas en WASM se registraron 22.313.705,42 m³ de lluvia y 16.757.795,85 m³ finales. El archivo aplica un factor 30 a ambas estaciones. |
 | Bellinge, 34.709 triángulos | Se ejecutó la ventana de 04:33 a 04:43 del 29 de junio de 2012. Entraron 19.401,108 m³ de lluvia, la red captó 206,748 m³, ingresaron 0,889 m³ por descargas, salieron 1,058 m³ por ellas y quedaron 19.194,190 m³ en superficie. |
 
 Estos valores corresponden a una compilación experimental en CPU. La ventana de Bellinge dura diez minutos y no representa toda la tormenta. Las pruebas verifican ejecución y balances. El uso en diseño requiere validar el modelo y sus parámetros. Falta una comparación de rendimiento en condiciones iguales con el visor de HydroCouple.
@@ -58,11 +59,13 @@ Estos valores corresponden a una compilación experimental en CPU. La ventana de
 
 El error de continuidad 1D del ensayo de Pedro Lagos pasó de −0,835 % a −0,237 %. El ejemplo sintético con FV antes entregaba cero a la superficie. La nueva prueba exige intercambio positivo tanto en ese caso como en el ensayo inverso con lluvia. Las profundidades y los volúmenes en Bellinge también cambiaron. Al migrar un proyecto, revisa la lluvia efectiva y compara ambos balances antes de interpretar las diferencias.
 
-Ejecuta estas pruebas desde la raíz del proyecto para comprobar los binarios locales.
+Ejecuta estas pruebas desde la raíz del proyecto. Para los dos ensayos con archivos externos guarda los tres [archivos originales](docs/es/how-to/09-superficie-2d.md) en `.tools/bell`. Agrega `--full` a la prueba `--original` para simular seis horas en lugar de tres minutos.
 
 ```sh
 npm run test:chile
 npm run test:mesh
+node scripts/test-project-files.mjs .tools/bell
+node scripts/test-surface.mjs --original .tools/bell
 npm run test:surface
 node scripts/test-surface.mjs --bellinge
 npm run test:3d

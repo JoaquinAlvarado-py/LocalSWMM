@@ -3,13 +3,18 @@
     function build2dmText(mesh) {
         const lines = [];
         if (mesh.si) lines.push(';; UNITS: SI (m)');
+        if (mesh.epsg) lines.push(';; SOURCE_CRS: '+mesh.epsg);
         if (mesh.origin) lines.push(';; 2D_ORIGIN ' + mesh.origin.lng + ' ' + mesh.origin.lat);
         lines.push('[2D_OPTIONS]');
         for (const [name,value] of Object.entries(mesh.options)) lines.push(name + ' ' + value);
         lines.push('', '[2D_VERTICES]');
         for (const v of mesh.vertices) lines.push([v.x,v.y,v.z,v.tag || '-'].join(' '));
-        lines.push('', '[2D_TRIANGLES]');
-        for (const t of mesh.triangles) lines.push([...t.v,t.n,...(t.extra || [t.tag || '-'])].join(' '));
+        for (const size of [3,4]) {
+            const cells=mesh.triangles.filter(t=>t.v.length===size);
+            if (!cells.length) continue;
+            lines.push('', size===3?'[2D_TRIANGLES]':'[2D_QUADS]');
+            for (const t of cells) lines.push([...t.v,t.n,...(t.extra || [t.tag || '-'])].join(' '));
+        }
         for (const [name,rows] of [['2D_VERTEX_NODE_MAP',mesh.vertexNodeMap],['2D_TRIANGLE_NODE_MAP',mesh.triangleNodeMap]]) {
             if (!rows.length) continue;
             lines.push('', '['+name+']');

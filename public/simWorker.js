@@ -13,6 +13,12 @@ async function createEngine() {
     if (typeof SharedArrayBuffer === 'undefined') {
         throw Error('OpenSWMM requiere aislamiento de origen (COOP y COEP) y HTTPS o localhost.');
     }
+    // OpenMP initialization can block if it requests more synchronous workers
+    // than Emscripten prestarted. Limit only this dedicated solver worker.
+    if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope &&
+        navigator.hardwareConcurrency > 4) {
+        Object.defineProperty(navigator,'hardwareConcurrency',{value:4,configurable:true});
+    }
     const module = await createOpenSwmm2D({
         noInitialRun: true,
         locateFile: file => file + '?v=' + engineVersion,
@@ -76,13 +82,14 @@ function parseSimDurationDays(inpText) {
 // Check only option sections, since time series and node IDs can match keywords.
 function validateSurface(text) {
     let section = '', vertices = 0, triangles = 0, maxIndex = -1;
+    const quads = [];
     const routes = ['STEADY','KINWAVE','KINEMATIC_WAVE','DYNWAVE','DYNAMIC_WAVE','FV','FINITE_VOLUME'];
     for (const raw of text.split('\n')) {
         const line = raw.split(';',1)[0].trim();
         if (!line) continue;
         if (line.startsWith('[')) {
             section = line.toUpperCase();
-            if (section === '[2D_QUADS]') throw Error('El motor local requiere una malla triangular.');
+
             continue;
         }
         if (section === '[2D_VERTICES]') {
@@ -95,6 +102,13 @@ function validateSurface(text) {
                 throw Error('Índices o rugosidad inválidos en el triángulo ' + triangles);
             maxIndex = Math.max(maxIndex,a,b,c);
             triangles++;
+        } else if (section === '[2D_QUADS]') {
+            const [a,b,c,d,n] = line.split(/\s+/,5).map(Number);
+            const v = [a,b,c,d];
+            if (!v.every(Number.isSafeInteger) || Math.min(...v)<0 || new Set(v).size!==4 || !(n>0 && Number.isFinite(n)))
+                throw Error('Cuadrilátero inválido · ' + quads.length);
+            maxIndex = Math.max(maxIndex,...v);
+            quads.push(...v);
         } else if (section === '[OPTIONS]') {
             const [key, value] = line.toUpperCase().split(/\s+/,2);
             if (key === 'FLOW_ROUTING' && !routes.includes(value))
@@ -105,8 +119,8 @@ function validateSurface(text) {
             throw Error('La exportación HDF5 no está incluida. Retira OUTPUT_FILE de [2D_OPTIONS] y usa CSV.');
         }
     }
-    if (!triangles || vertices < 3 || maxIndex >= vertices) throw Error('Malla incompleta o índices de vértices fuera de rango.');
-    return triangles;
+    if ((!triangles && !quads.length) || vertices < 3 || maxIndex >= vertices) throw Error('Malla incompleta o índices de vértices fuera de rango.');
+    return {count:triangles + quads.length/4, quads:new Uint32Array(quads)};
 }
 
 // When this script is re-executed as an Emscripten pthread worker
@@ -127,14 +141,18 @@ if (globalThis.name !== 'em-pthread') {
         // { type: 'progress', fraction, elapsedDays } ~10x/second, so the UI
         // can show the engine's actual simulated time. The app still keeps a
         // wall-clock estimate as fallback for the pre-first-chunk gap.
+        const stage = phase => self.postMessage({type:'progress',phase,fraction:0,elapsedDays:0});
+        stage('validar');
         const expected = msg.surface ? validateSurface(msg.inpText) : 0;
+        stage('motor');
         const Module = await createEngine();
         Module.FS.writeFile('/in.inp', msg.inpText);
 
         // auxiliary inputs, e.g. rain files referenced by FILE-based gauges
         if (msg.files) {
             for (const [name, data] of Object.entries(msg.files)) {
-                Module.FS.writeFile('/' + name.replace(/^\/+/, ''),
+                if (!/^[a-z0-9_.-]+\.dat$/i.test(name)) throw Error('Nombre de lluvia inválido.');
+                Module.FS.writeFile('/' + name,
                     data instanceof ArrayBuffer ? new Uint8Array(data) : data);
             }
         }
@@ -153,13 +171,17 @@ if (globalThis.name !== 'em-pthread') {
         }
         try {
             const open = Module.cwrap('swmm_engine_open', 'number', ['number','string','string','string','number']);
+            stage('abrir');
             check('open', open(engine, '/in.inp', '/rpt.rpt', '/out.out', 0));
+            stage('inicializar');
             check('initialize', Module._swmm_engine_initialize(engine));
+            stage('iniciar');
             check('start', Module._swmm_engine_start(engine, 1));
+            stage('calcular');
             const totalDays = parseSimDurationDays(msg.inpText);
             let last = -1, posted = -Infinity;
             while (true) {
-                check('stride', Module._swmm_engine_stride(engine, msg.surface ? 20 : 250, elapsedPtr));
+                check('stride', Module._swmm_engine_stride(engine, msg.surface ? (last < 0 ? 1 : 20) : 250, elapsedPtr));
                 const elapsedDays = Module.getValue(elapsedPtr, 'double');
                 if (elapsedDays === 0) break;
                 if (!Number.isFinite(elapsedDays) || elapsedDays <= last) throw Error('El tiempo de simulación dejó de avanzar.');
@@ -172,8 +194,8 @@ if (globalThis.name !== 'em-pthread') {
             if (msg.surface) {
                 check('sincronización final 2D', Module._localswmm_flush_surface(engine));
                 importScripts('surface-data.js?v=' + engineVersion);
-                surface = readSurface(Module, engine);
-                if (surface.depth.length !== expected) throw Error('El motor omitió triángulos del INP.');
+                surface = readSurface(Module, engine, expected);
+                if (surface.depth.length !== expected.count) throw Error('El motor omitió celdas del INP.');
             }
             self.postMessage({type:'progress', elapsedDays:totalDays, totalDays, fraction:1, phase:'report'});
             check('end', Module._swmm_engine_end(engine));

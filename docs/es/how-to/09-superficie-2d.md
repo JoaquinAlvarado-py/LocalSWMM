@@ -2,6 +2,16 @@
 
 La malla es parte del proyecto de LocalSWMM. **Malla 2D** abre los controles del modelo activo. **Run** simula con el mismo motor WASM la red, la superficie o las dos juntas. **Visor 2D** permite revisar los ejemplos o correr un INP aislado sin cambiar la red abierta.
 
+## Abrir el Bellinge original de HydroCouple
+
+1. Guarda juntos los tres archivos del [ejemplo oficial](https://www.hydrocouple.org/openswmm/examples/bellinge/example.json) sin cambiar los nombres. Descarga el [INP](https://www.hydrocouple.org/openswmm/examples/bellinge/BellingeSWMM_v021_nopervious.inp), la [malla 2DM](https://www.hydrocouple.org/openswmm/examples/bellinge/BellingeSWMM_v021_nopervious.2dm) y la [lluvia DAT](https://www.hydrocouple.org/openswmm/examples/bellinge/rg_bellinge_2012-06-28_30.dat).
+2. En **Load / Import → Proyecto acoplado**, selecciona los tres archivos a la vez con Ctrl o Cmd. Para hacer una prueba sin modificar el editor usa **Visor 2D → Abrir proyecto**.
+3. Comprueba que el proyecto tenga 27.628 celdas y 1.020 acoplamientos. Conserva la proyección EPSG:25832. La malla incluye 27.608 triángulos, 20 cuadriláteros y 66 condiciones de borde. **Generar malla** reemplazaría la geometría original.
+4. Mantén **Simular 2D** activo y pulsa **Run**. La simulación original va de 03:00 a 09:00 del 29 de junio de 2012. El INP multiplica por 30 los registros de ambos pluviómetros. Revisa este factor antes de interpretar las profundidades.
+5. Abre **Resultados 2D** para consultar el balance o descargar el CSV. En el navegador se omite la escritura HDF5. El motor calcula sobre los cuadriláteros originales y el visor los divide solo para dibujarlos.
+
+También puedes importar una malla OpenSWMM sobre una red existente con **Malla OpenSWMM**. Los nodos referenciados deben existir. Para elegir un modelo de elevación al generar una malla nueva usa **Terreno GeoTIFF**.
+
 ## Generar una superficie desde la red
 
 1. Abre tu INP o prepara una [zona de Chile](08-infraestructura-chile). Para la primera prueba puedes usar Pedro Lagos. Guarda una referencia 1D antes de generar la malla.
@@ -32,7 +42,7 @@ Pulsa **Run**. El selector del mapa ofrece malla, cotas, profundidad final, prof
 
 Revisa el informe RPT completo. Una superficie con cero intercambio puede indicar que nunca hubo desborde. También puede revelar cotas incorrectas, una conexión mal asignada o una pérdida registrada como inundación en 1D. En particular, verifica por separado el intercambio al cambiar entre DYNWAVE y FV. Una continuidad 2D cercana a cero por sí sola no valida el modelo.
 
-**Save** guarda el proyecto con su malla. **Export INP** incluye las secciones 2D. En **Hidráulica 2D** también puedes descargar la malla como archivo de texto OpenSWMM `.2dm`. Para importar utiliza un INP autónomo con triángulos y series integradas. La compilación local no admite cuadriláteros, referencias a mallas externas ni salida HDF5. Si se indica una posición ilustrativa, falta un origen geográfico conocido. No uses esa superposición para situar obras. Los INP generados localmente conservan `;; 2D_ORIGIN longitud latitud`.
+**Save** guarda el proyecto con su malla. **Export INP** incluye las secciones 2D. En **Hidráulica 2D** también puedes descargar la malla como archivo de texto OpenSWMM `.2dm`. El proyecto guardado incluye los datos de lluvia. Si exportas un INP con pluviómetros de archivo, conserva también el DAT para volver a importarlo. Si se indica una posición ilustrativa, falta un origen geográfico conocido. No uses esa superposición para situar obras. Los INP generados localmente conservan `;; 2D_ORIGIN longitud latitud`.
 
 ## Ensayos de referencia
 

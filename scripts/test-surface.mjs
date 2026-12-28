@@ -21,13 +21,13 @@ globalThis.importScripts = url => {
 };
 importScripts('simWorker.js');
 
-async function simulate(inpText) {
+async function simulate(inpText, files) {
     let result;
     globalThis.postMessage = (msg, transfer) => {
         if (['error','done'].includes(msg.type)) result = structuredClone(msg, {transfer});
         if (msg.type === 'err') console.warn(msg.text);
     };
-    await self.onmessage({data:{type:'run', inpText, surface:true}});
+    await self.onmessage({data:{type:'run', inpText, files, surface:true}});
     if (result.type === 'error') throw Error(result.message);
     assert(result.rpt.length);
     const {depth, peak, balance, errorPct} = result.surface;
@@ -36,6 +36,29 @@ async function simulate(inpText) {
 }
 
 try {
+    if (process.argv[2]==='--original') {
+        const {join}=await import('node:path');
+        const dir=process.argv[3];
+        const names=['BellingeSWMM_v021_nopervious.inp','BellingeSWMM_v021_nopervious.2dm','rg_bellinge_2012-06-28_30.dat'];
+        for (const lib of ['projectFiles','network','mesh2dInp','mesh2dExport','inpParser','inpExporter'])
+            new Function(read('../public/'+lib+'.js'))();
+        const loaded=await ProjectFiles.prepare(names.map(name=>new File([readFileSync(join(dir,name))],name)));
+        const m=inpParser.parse(loaded.text);
+        m.inputBundle=loaded.bundle;
+        Net.loadState(m,true,false);
+        Net.inputBundle.baseline=inpExporter.generateInp(Net,false);
+        if (!process.argv.includes('--full')) {
+            Object.assign(Net.options,{startTime:'04:33:00',endTime:'04:36:00',reportStep:'00:01:00'});
+        }
+        const result=await simulate(inpExporter.generateInp(Net),Net.inputBundle.files);
+        console.log(result.balance);
+        assert.equal(result.depth.length,27628);
+        assert.equal(result.quads.length,80);
+        assert.equal(result.triangles.length,27608*3);
+        assert(result.balance.rain>0 && result.balance.surcharge>0 && result.balance.capture>0);
+        assert(Math.abs(result.errorPct)<0.01);
+        process.exit(0);
+    }
     if (process.argv.includes('--bellinge')) {
         // Keep the supplied timeseries, shorten the simulation to its first rain.
         const model = read('verify-out/bellinge-2d.inp')

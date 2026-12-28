@@ -45,16 +45,15 @@
         for (const v of mesh.vertices) if (![v.x,v.y,v.z].every(Number.isFinite)) throw Error('La malla contiene coordenadas o cotas inválidas.');
         mesh.triangles.forEach((cell,i)=>{
             const [a,b,c] = cell.v.map(j=>mesh.vertices[j]);
-            if (!a || !b || !c || !(cell.n > 0 && Number.isFinite(cell.n)) ||
+            if (![3,4].includes(cell.v.length) || new Set(cell.v).size!==cell.v.length || !cell.v.every(i=>Number.isInteger(i) && mesh.vertices[i]) || !a || !b || !c || !(cell.n > 0 && Number.isFinite(cell.n)) ||
                 (b.x-a.x)*(c.y-a.y)===(c.x-a.x)*(b.y-a.y))
                 throw Error('Triángulo inválido · ' + i);
         });
         maps(mesh,nodes);
     }
     function parse(S, text, nodes) {
-        if (S['2D_QUADS']) throw Error('Esta compilación admite únicamente triángulos. Convierte los cuadriláteros antes de importar.');
         if (S['2D_MESH_FILE']) throw Error('Este INP referencia una malla externa. Incorpora el contenido de la malla al INP antes de abrirlo.');
-        if (!S['2D_VERTICES'] && !S['2D_TRIANGLES']) return null;
+        if (!S['2D_VERTICES'] && !S['2D_TRIANGLES'] && !S['2D_QUADS']) return null;
         const org = text.match(/^\s*;;\s*2D_ORIGIN\s+(\S+)\s+(\S+)/im);
         const origin = org ? {lng:+org[1],lat:+org[2]} : null;
         const options = Object.fromEntries((S['2D_OPTIONS'] || []).map(([key,...v])=>[key.toUpperCase(), v.join(' ')]));
@@ -62,17 +61,22 @@
         const triangles = (S['2D_TRIANGLES']||[]).map(([a,b,c,n,...extra])=>({
             v:[+a,+b,+c], n:+n, extra, tag:extra[Number.isFinite(+extra[0]) ? 1 : 0]
         }));
+        for (const [a,b,c,d,n,...extra] of S['2D_QUADS'] || []) {
+            triangles.push({v:[+a,+b,+c,+d],n:+n,extra,tag:extra[Number.isFinite(+extra[0])?1:0]});
+        }
         const connections = name => (S[name]||[]).map(([ref,nodeId,cd,area])=>({ref,nodeId,
             cd:cd==='*'?undefined:cd, area:area==='*'?undefined:area}));
         const vertexNodeMap = connections('2D_VERTEX_NODE_MAP');
         const triangleNodeMap = connections('2D_TRIANGLE_NODE_MAP');
         const extra = {};
         for (const [key, rows] of Object.entries(S)) {
-            if (key.startsWith('2D_') && !['2D_OPTIONS','2D_VERTICES','2D_TRIANGLES','2D_VERTEX_NODE_MAP','2D_TRIANGLE_NODE_MAP'].includes(key))
+            if (key.startsWith('2D_') && !['2D_OPTIONS','2D_VERTICES','2D_TRIANGLES','2D_QUADS','2D_VERTEX_NODE_MAP','2D_TRIANGLE_NODE_MAP'].includes(key))
                 extra[key] = rows.map(r=>r.join(' '));
         }
         const mesh = {origin,options,vertices,triangles,vertexNodeMap,triangleNodeMap,extra,
             si:/^\s*;;\s*UNITS:\s*SI\s*\(m\)/im.test(text)};
+        const crs=text.match(/^\s*;;\s*SOURCE_CRS:\s*(EPSG:\d+)/im);
+        if(crs) mesh.epsg=crs[1].toUpperCase();
         validate(mesh,nodes);
         return mesh;
     }

@@ -1,11 +1,10 @@
-// Standalone runner for inline OpenSWMM meshes. Never round-trip a 2D INP
-// through the map editor, which only serializes 1D sections.
+// The viewer runs imported files without modifying the active editor project.
 (() => {
     const dialog = document.getElementById('surface');
     const el = key => document.getElementById('sf-' + key);
     const hasMesh = text => /^\s*\[2D_(TRIANGLES|VERTICES|MESH_FILE)\]/im.test(text);
     const fmt = (n, digits = 3) => (Math.abs(n) < 0.5 * 10 ** -digits ? 0 : n).toLocaleString('es-CL', {maximumFractionDigits: digits});
-    let inp, name, worker, result, revision = 0, renderId = 0;
+    let inp, files, name, worker, result, revision = 0, renderId = 0;
     function status(text, error = false) {
         el('status').textContent = text;
         el('status').classList.toggle('error', error);
@@ -24,7 +23,8 @@
         el('results').hidden = true;
         el('view').replaceChildren();
     }
-    function open(text, filename) {
+    function open(text, filename, auxiliary) {
+        files=auxiliary;
         ++revision;
         clear();
         if (!dialog.open) dialog.showModal();
@@ -33,9 +33,9 @@
         el('name').textContent = name;
         el('run').disabled = true;
         if (!hasMesh(inp)) return status('Este INP no incluye malla. Para una red 1D usa Load / Import.', true);
-        if (/^\s*\[2D_MESH_FILE\]/im.test(inp)) return status('Integra los vértices y triángulos en el INP. La malla externa requiere otro archivo.', true);
-        if (!/^\s*\[2D_TRIANGLES\]/im.test(inp) || !/^\s*\[2D_VERTICES\]/im.test(inp))
-            return status('Se requieren las secciones [2D_VERTICES] y [2D_TRIANGLES].', true);
+        if (/^\s*\[2D_MESH_FILE\]/im.test(inp)) return status('Selecciona también la malla .2dm.',true);
+        if (!/^\s*\[2D_(?:TRIANGLES|QUADS)\]/im.test(inp) || !/^\s*\[2D_VERTICES\]/im.test(inp))
+            return status('Se requieren vértices y celdas de superficie.', true);
         if (!crossOriginIsolated) return status('Se requiere HTTPS o localhost con cabeceras COOP y COEP.', true);
         el('run').disabled = false;
         status('Listo para simular en este equipo con WebAssembly.');
@@ -59,16 +59,28 @@
     dialog.onclose = () => {
         ++revision;
         clear();
+        files=null;
         inp = name = '';
         el('name').textContent = '';
         el('run').disabled = true;
-        status('Usa un INP autónomo con la malla y las series incorporadas.');
+        status('Selecciona el INP junto con su malla .2dm y lluvia .dat, o un INP autónomo.');
     };
     el('load').onclick = () => el('file').click();
-    el('file').onchange = e => {
-        const file = e.target.files[0];
-        if (file) load(file, file.name);
-        e.target.value = '';
+    el('file').onchange = async e => {
+        const selection=Array.from(e.target.files);
+        e.target.value='';
+        if (!selection.length) return;
+        const id=++revision;
+        clear();
+        el('run').disabled=true;
+        try {
+            const project=selection.find(f=>/\.inp$/i.test(f.name));
+            if (!project) throw Error('Selecciona el INP junto con la malla.');
+            const loaded=await ProjectFiles.prepare(selection);
+            if (id!==revision) return;
+            open(loaded.text,project.name,loaded.bundle.files);
+            if (loaded.omitOutput && !el('run').disabled) status('Proyecto listo. Se omitió la salida HDF5. Puedes exportar CSV.');
+        } catch(err) { if (id===revision) status(err.message,true); }
     };
     el('demo').onclick = () => load(null, 'surface-demo.inp');
     el('pair').onclick = () => load(null, 'surface-coupled.inp');
@@ -97,14 +109,14 @@
                 stop();
                 showResult(data, started);
             };
-            active.postMessage({type:'run', inpText:inp, surface:true});
+            active.postMessage({type:'run', inpText:inp, files, surface:true});
         } catch (err) { fail(err.message); }
     };
 
     function showResult(data, started) {
     result = data;
     const {balance:b, errorPct, depth, x} = data.surface;
-    status(fmt(depth.length) + ' triángulos · ' + fmt(x.length) + ' vértices · ' +
+    status(fmt(depth.length) + ' celdas · ' + fmt(x.length) + ' vértices · ' +
         fmt((performance.now() - started) / 1000, 2) + ' s con WebAssembly');
     if (/^\s*\[2D_(?:TRIANGLE|VERTEX)_NODE_MAP\]/im.test(inp) &&
         b.surcharge + b.capture + b.outfallIn + b.outfallOut === 0) {
@@ -128,7 +140,7 @@
     render();
     }
     window.Surface.showResult = (data, text, title, duration) => {
-        open(text, title);
+        open(text, title, window.Net?.inputBundle?.files);
         showResult(data, performance.now() - duration);
     };
 
@@ -143,28 +155,40 @@
     el('out').onclick = () => save('out', result.outBuffer);
     el('rpt').onclick = () => save('rpt', result.rpt);
     el('csv').onclick = () => {
-        const {x, y, triangles:t, depth, peak, speed} = result.surface;
-        const lines = ['triangle_index,x_centroid,y_centroid,depth_final_m,depth_max_m,speed_max_m_s'];
+        const {x, y, triangles:t, quads, depth, peak, speed} = result.surface;
+        const lines = ['cell_index,x_centroid,y_centroid,depth_final_m,depth_max_m,speed_max_m_s'];
         for (let i=0; i<depth.length; ++i) {
-            const a=t[3*i], b=t[3*i+1], c=t[3*i+2];
-            lines.push([i,(x[a]+x[b]+x[c])/3,(y[a]+y[b]+y[c])/3,depth[i],peak[i],speed[i]].join(','));
+            const start=i-t.length/3;
+            const ids=start<0?t.subarray(3*i,3*i+3):quads.subarray(4*start,4*start+4);
+            const mean=coords=>ids.reduce((a,j)=>a+coords[j],0)/ids.length;
+            lines.push([i,mean(x),mean(y),depth[i],peak[i],speed[i]].join(','));
         }
         save('csv', lines.join('\n'));
     };
 
     // Recenter projected coordinates in f64 before packing display data as f32.
-    function geometry({x,y,triangles}, values, max) {
+    function geometry({x,y,triangles,quads}, values, max) {
         let l=Infinity, r=-Infinity, b=Infinity, t=-Infinity;
         for (let i=0; i<x.length; ++i) {
             l=Math.min(l,x[i]); r=Math.max(r,x[i]); b=Math.min(b,y[i]); t=Math.max(t,y[i]);
         }
         const scale = 1.92 / Math.max((r-l)/2, t-b, 1e-12);
-        const vertices = new Float32Array(3 * triangles.length);
+        const vertices = new Float32Array(3 * (triangles.length + 6 * quads.length/4));
         for (let j=0; j<triangles.length; ++j) {
             const i = triangles[j];
             vertices[3*j] = (x[i] - (l+r)/2) * scale/2;
             vertices[3*j+1] = (y[i] - (t+b)/2) * scale;
             vertices[3*j+2] = max ? values[Math.floor(j/3)] / max : 0;
+        }
+        // Split quads for display only. Both faces read the same hydraulic cell.
+        let p=3*triangles.length;
+        for(let j=0;j<quads.length;j+=4) {
+            for(const k of [0,1,2,0,2,3]) {
+                const i=quads[j+k];
+                vertices[p++]=(x[i]-(l+r)/2)*scale/2;
+                vertices[p++]=(y[i]-(t+b)/2)*scale;
+                vertices[p++]=max ? values[triangles.length/3+j/4]/max : 0;
+            }
         }
         return vertices;
     }
