@@ -9,7 +9,9 @@ published as open data by DTU and the utility VCS Denmark.
 |------|---------|
 | `BellingeSWMM_v021_nopervious.inp` | Original model as published. Rain gauges read from the external `.dat` file, so it only runs in engines that can see that file on disk. |
 | `BellingeSWMM_v021_selfcontained.inp` | Same model with the two `FILE`-based rain gauges converted to inline `[TIMESERIES]` (storm of 29–30 June 2012, ~30 mm). Runs standalone. |
-| `BellingeSWMM_v021_web.inp` | Self-contained variant tuned for the browser: `REPORT_STEP` 5 min instead of 1 min, subcatchments excluded from the binary output, summary-only text report. Identical physics (same 4 s routing step). **Use this one in the web app.** |
+| `BellingeSWMM_v021_web.inp` | Standalone 1D model with inline rainfall. The Bellinge Web menu item also loads the two assets below. |
+| `BellingeSWMM_v021_nopervious.2dm` | [HydroCouple Bellinge](https://www.hydrocouple.org/openswmm/examples/bellinge/example.json) mesh in EPSG:25832 with 27,608 triangles, 20 quads and 1,020 connections. |
+| `BellingeSWMM_v021_web_2d.txt` | Coupling and surface settings adapted from the HydroCouple sample. Direct mesh rainfall is off to avoid duplicating runoff from the Web model's 713 subcatchments. Uncheck **Simular 2D** for a 1D run. |
 | `rg_bellinge_Jun2010_Aug2021.dat` | Original 1-minute rain gauge record (2009–2021) for gauges rg5425 and rg5427. Only needed by the original `.inp`. |
 
 Benchmarks with the app's own `swmm6wasm` engine (Node 24, single-threaded):
