@@ -42,11 +42,8 @@ jobs:
       - name: Create build-version.js
         run: echo "var BUILD_STAMP = '${GITHUB_SHA:0:8}';" > ./public/build-version.js
       - name: Deploy to Cloudflare Pages
-        uses: cloudflare/pages-action@v1
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          projectName: ${{ secrets.CLOUDFLARE_PROJECT_NAME }}
-          directory: ./public
-          branch: ${{ github.ref_name }}
-          wranglerVersion: '3'
+          command: pages deploy ./public --project-name=${{ secrets.CLOUDFLARE_PROJECT_NAME }} --branch=${{ github.ref_name }}

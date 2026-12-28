@@ -6,7 +6,7 @@ El WASM del motor OpenSWMM (`public/swmm6wasm.wasm`) está compilado con **pthre
 
 ## 1. Despliega vía Cloudflare Pages (recomendado)
 
-Los despliegues ocurren desde `.github/workflows/cloudflare.yml` al hacer push a `main` / `experimental` (el workflow también lista `website`). Escribe `config.js` y `build-version.js` (sello de caché) a partir de secretos, y luego sube `public/` vía `cloudflare/pages-action`.
+Los despliegues ocurren desde `.github/workflows/cloudflare.yml` al hacer push a `main` / `experimental` (el workflow también lista `website`). Escribe `config.js` y `build-version.js` (sello de caché) a partir de secretos, y luego sube `public/` vía `cloudflare/wrangler-action`.
 
 Configuración (una vez):
 
