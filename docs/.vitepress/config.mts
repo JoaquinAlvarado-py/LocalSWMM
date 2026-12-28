@@ -2,8 +2,8 @@ import { defineConfig } from 'vitepress'
 
 export default defineConfig({
   title: "LocalSWMM",
-  description: "1D hydraulic modeling and simulation in the browser",
-  base: "/docs/",
+  description: "1D and 2D hydraulic modeling and simulation in the browser",
+  base: process.env.SWMM_DOCS_BASE || "/docs/",
   ignoreDeadLinks: true,
   markdown: {
     math: true
@@ -135,6 +135,8 @@ export default defineConfig({
             items: [
               { text: 'Ejecutar localmente', link: '/es/how-to/01-ejecutar-localmente' },
               { text: 'Configurar', link: '/es/how-to/02-configurar' },
+              { text: 'Simular una malla 2D', link: '/es/how-to/09-superficie-2d' },
+              { text: 'Simular una zona de Chile', link: '/es/how-to/08-infraestructura-chile' },
               { text: 'Compilar desde fuente', link: '/es/how-to/03-compilar-desde-fuente' },
               { text: 'Scripts y benchmarks', link: '/es/how-to/04-scripts-y-benchmarks' },
               { text: 'Desplegar', link: '/es/how-to/05-desplegar' },

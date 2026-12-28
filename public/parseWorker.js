@@ -6,6 +6,7 @@
 
 'use strict';
 
+importScripts('mesh2dInp.js?v=3');
 importScripts('inpParser.js?v=' + (typeof BUILD_STAMP !== 'undefined' ? BUILD_STAMP : Date.now()));
 
 self.onmessage = (e) => {

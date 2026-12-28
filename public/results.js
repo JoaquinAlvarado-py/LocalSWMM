@@ -757,6 +757,7 @@
     };
 
     window.clearResults = function () {
+        window.MeshView?.clearResults();
         ResultStyling.clear();
         if (sparkObserver) sparkObserver.disconnect();
         const select = parkCategorySelect();

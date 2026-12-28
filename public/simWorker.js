@@ -1,72 +1,29 @@
 // simWorker.js — Runs the SWMM WASM engine off the main thread.
 // Receives: { type: 'run', inpText, files? }   files: { name: string|ArrayBuffer }
-// Sends:    { type: 'ready' } once the engine binary is compiled
 //           { type: 'log', text } / { type: 'err', text }
 //           { type: 'done', rpt, outBuffer } (outBuffer transferred)
 //           { type: 'error', message }
 //
-// The worker persists across runs: the .wasm binary is fetched and compiled
-// once, then each run instantiates a fresh engine (fresh memory + FS) from the
-// cached compiled module via Emscripten's instantiateWasm hook. A fresh
-// instance per run is required — repeated callMain on one instance fails on
-// some builds — but re-instantiating a compiled module costs only ~10-50 ms.
-
 'use strict';
-
 importScripts('build-version.js');
-importScripts('swmm6wasm.js?v=' + (typeof BUILD_STAMP !== 'undefined' ? BUILD_STAMP : Date.now()));
-
-let compiledWasmPromise = null;
-function getCompiledWasm() {
-    if (!compiledWasmPromise) {
-        compiledWasmPromise = (async () => {
-            const wasmVer = typeof BUILD_STAMP !== 'undefined' ? BUILD_STAMP : 'dev';
-            const resp = await fetch('swmm6wasm.wasm?v=' + wasmVer);
-            try {
-                return await WebAssembly.compileStreaming(resp.clone());
-            } catch (e) {
-                // server sent a wrong MIME type — compile from bytes instead
-                return WebAssembly.compile(await resp.arrayBuffer());
-            }
-        })();
-        compiledWasmPromise.then(
-            () => self.postMessage({ type: 'ready' }),
-            () => { compiledWasmPromise = null; }
-        );
-    }
-    return compiledWasmPromise;
-}
-getCompiledWasm(); // pre-warm: compile while the user is still editing
+const engineVersion = typeof BUILD_STAMP !== 'undefined' && BUILD_STAMP !== 'dev' ? BUILD_STAMP : 'ec79ccb5';
+importScripts('swmm6wasm.js?v=' + engineVersion);
 
 async function createEngine() {
-    const opts = {
-        noInitialRun: true,
-        print: (text) => self.postMessage({ type: 'log', text }),
-        printErr: (text) => self.postMessage({ type: 'err', text })
-    };
-    const factory = (typeof createModule === 'function') ? createModule : (typeof createOpenSwmm2D === 'function' ? createOpenSwmm2D : null);
-    if (!factory) throw new Error('No WASM module factory function found.');
-    try {
-        const wasmModule = await getCompiledWasm();
-        return await factory({
-            ...opts,
-            instantiateWasm: (imports, onSuccess) => {
-                WebAssembly.instantiate(wasmModule, imports)
-                    .then(instance => onSuccess(instance, wasmModule))
-                    .catch(err => self.postMessage({ type: 'err', text: 'WASM instantiate failed: ' + err.message }));
-                return {}; // async instantiation
-            },
-            locateFile: file => {
-                if (file.endsWith('.worker.js')) return 'swmm6wasm.worker.js';
-                if (file.endsWith('.wasm')) return 'swmm6wasm.wasm';
-                return file;
-            }
-        });
-    } catch (e) {
-        // glue without instantiateWasm support, or compile failure — let
-        // Emscripten fetch and instantiate the binary itself
-        return factory(opts);
+    if (typeof SharedArrayBuffer === 'undefined') {
+        throw Error('OpenSWMM requiere aislamiento de origen (COOP y COEP) y HTTPS o localhost.');
     }
+    const module = await createOpenSwmm2D({
+        noInitialRun: true,
+        locateFile: file => file + '?v=' + engineVersion,
+        print: text => self.postMessage({ type: 'log', text }),
+        printErr: text => self.postMessage({ type: 'err', text })
+    });
+    const commit = module.cwrap('localswmm_engine_commit', 'string', [])();
+    if (commit !== 'ec79ccb5810ed2ae315f88b6574b4aa05309c209') {
+        throw Error('La versión del motor no coincide con la aplicación. Recarga la página.');
+    }
+    return module;
 }
 
 let busy = false;
@@ -115,6 +72,43 @@ function parseSimDurationDays(inpText) {
     return durSec > 0 ? durSec / 86400 : 0;
 }
 
+// Unknown routing methods can silently fall back to the engine default.
+// Check only option sections, since time series and node IDs can match keywords.
+function validateSurface(text) {
+    let section = '', vertices = 0, triangles = 0, maxIndex = -1;
+    const routes = ['STEADY','KINWAVE','KINEMATIC_WAVE','DYNWAVE','DYNAMIC_WAVE','FV','FINITE_VOLUME'];
+    for (const raw of text.split('\n')) {
+        const line = raw.split(';',1)[0].trim();
+        if (!line) continue;
+        if (line.startsWith('[')) {
+            section = line.toUpperCase();
+            if (section === '[2D_QUADS]') throw Error('El motor local requiere una malla triangular.');
+            continue;
+        }
+        if (section === '[2D_VERTICES]') {
+            const xyz = line.split(/\s+/,3).map(Number);
+            if (xyz.length !== 3 || !xyz.every(Number.isFinite)) throw Error('Coordenadas inválidas en el vértice ' + vertices);
+            vertices++;
+        } else if (section === '[2D_TRIANGLES]') {
+            const [a,b,c,n] = line.split(/\s+/,4).map(Number);
+            if (![a,b,c].every(Number.isSafeInteger) || Math.min(a,b,c)<0 || a===b || a===c || b===c || !(n>0 && Number.isFinite(n)))
+                throw Error('Índices o rugosidad inválidos en el triángulo ' + triangles);
+            maxIndex = Math.max(maxIndex,a,b,c);
+            triangles++;
+        } else if (section === '[OPTIONS]') {
+            const [key, value] = line.toUpperCase().split(/\s+/,2);
+            if (key === 'FLOW_ROUTING' && !routes.includes(value))
+                throw Error('FLOW_ROUTING incompatible con el modelo 2D · ' + value);
+            if ((key === 'IGNORE_ROUTING' || key === 'SKIP_STEADY_STATE') && value === 'YES')
+                throw Error('Para simular la superficie desactiva ' + key + '.');
+        } else if (section === '[2D_OPTIONS]' && /^OUTPUT_FILE\b/i.test(line)) {
+            throw Error('La exportación HDF5 no está incluida. Retira OUTPUT_FILE de [2D_OPTIONS] y usa CSV.');
+        }
+    }
+    if (!triangles || vertices < 3 || maxIndex >= vertices) throw Error('Malla incompleta o índices de vértices fuera de rango.');
+    return triangles;
+}
+
 // When this script is re-executed as an Emscripten pthread worker
 // (globalThis.name === 'em-pthread'), the glue's own message handler must not
 // be clobbered: it is how the runtime distributes SharedArrayBuffer work.
@@ -133,6 +127,7 @@ if (globalThis.name !== 'em-pthread') {
         // { type: 'progress', fraction, elapsedDays } ~10x/second, so the UI
         // can show the engine's actual simulated time. The app still keeps a
         // wall-clock estimate as fallback for the pre-first-chunk gap.
+        const expected = msg.surface ? validateSurface(msg.inpText) : 0;
         const Module = await createEngine();
         Module.FS.writeFile('/in.inp', msg.inpText);
 
@@ -144,119 +139,49 @@ if (globalThis.name !== 'em-pthread') {
             }
         }
 
+        let surface;
+        const engine = Module._swmm_engine_create();
+        if (!engine) throw Error('No se pudo crear OpenSWMM.');
+        const elapsedPtr = Module._malloc(8);
+        function check(stage, status) {
+            if (!status) return;
+            const at = Module.cwrap('swmm_get_error_at','string',['number','number']);
+            const count = Module._swmm_get_error_count(engine);
+            const detail = Array.from({length:Math.min(count,5)}, (_,i)=>at(engine,i)).filter(Boolean).join('\n')
+                || Module.cwrap('swmm_get_last_error_msg', 'string', ['number'])(engine);
+            throw Error('OpenSWMM · ' + stage + ' (' + status + ') ' + (detail || ''));
+        }
         try {
-            let ran = false;
-            let hasEngineCreate = false;
-            try { hasEngineCreate = typeof Module._swmm_engine_create === 'function' || typeof Module.cwrap === 'function'; } catch (err) { }
-            if (hasEngineCreate && typeof Module.cwrap === 'function') {
-                const create = Module.cwrap('swmm_engine_create', 'number', []);
-                const open = Module.cwrap('swmm_engine_open', 'number', ['number', 'string', 'string', 'string', 'number']);
-                const initialize = Module.cwrap('swmm_engine_initialize', 'number', ['number']);
-                const start = Module.cwrap('swmm_engine_start', 'number', ['number', 'number']);
-                const stride = Module.cwrap('swmm_engine_stride', 'number', ['number', 'number', 'number']);
-                const end = Module.cwrap('swmm_engine_end', 'number', ['number']);
-                const report = Module.cwrap('swmm_engine_report', 'number', ['number']);
-                const close = Module.cwrap('swmm_engine_close', 'number', ['number']);
-                const destroy = Module.cwrap('swmm_engine_destroy', null, ['number']);
-
-                const engine = create();
-                const openRes = open(engine, '/in.inp', '/rpt.rpt', '/out.out', 0);
-                if (openRes !== 0) throw new Error('SWMM engine open failed with status code ' + openRes);
-                initialize(engine);
-                start(engine, 1);
-                const elapsedPtr = Module._malloc(8);
-
-                // Real progress: advance the routing in chunks so we can report
-                // the engine's actual simulated time instead of a wall-clock guess.
-                const totalDays = parseSimDurationDays(msg.inpText);
-                const CHUNK_STEPS = 250;
-                let lastElapsed = -1;
-                let lastPost = 0, lastFrac = -1;
-                while (true) {
-                    const strideErr = stride(engine, CHUNK_STEPS, elapsedPtr);
-                    if (strideErr !== 0) break;
-                    const elapsedDays = Module.getValue(elapsedPtr, 'double');
-
-                    // SWMM sets elapsed to 0.0 when the simulation completes.
-                    if (elapsedDays === 0 || (lastElapsed >= 0 && elapsedDays < lastElapsed)) {
-                        if (totalDays > 0) {
-                            self.postMessage({
-                                type: 'progress',
-                                fraction: 1.0,
-                                elapsedDays: totalDays,
-                                totalDays,
-                                phase: 'report'
-                            });
-                        }
-                        break;
-                    }
-                    if (elapsedDays === lastElapsed) {
-                        // Stalled
-                        break;
-                    }
-                    lastElapsed = elapsedDays;
-                    if (totalDays > 0) {
-                        const frac = Math.min(1, elapsedDays / totalDays);
-                        const now = Date.now();
-                        // post on time throttle OR meaningful fraction advance,
-                        // so short/fast runs still produce visible progress
-                        if (now - lastPost > 100 || frac - lastFrac > 0.02) {
-                            lastPost = now;
-                            lastFrac = frac;
-                            self.postMessage({
-                                type: 'progress',
-                                fraction: frac,
-                                elapsedDays,
-                                totalDays
-                            });
-                        }
-                    }
-                    if (totalDays > 0 && elapsedDays >= totalDays - 1e-9) {
-                        self.postMessage({
-                            type: 'progress',
-                            fraction: 1.0,
-                            elapsedDays: totalDays,
-                            totalDays,
-                            phase: 'report'
-                        });
-                        break;
-                    }
-                }
-                if (typeof Module._free === 'function') Module._free(elapsedPtr);
-                end(engine);
-                report(engine);
-                close(engine);
-                destroy(engine);
-                ran = true;
-            } else if (typeof Module.callMain === 'function') {
-                Module.callMain(['/in.inp', '/rpt.rpt', '/out.out']);
-                ran = true;
-            } else {
-                // Safely check for ccall to avoid getter aborts in newer Emscripten
-                let hasCCall = false;
-                try { hasCCall = typeof Module.ccall === 'function'; } catch (err) { }
-                if (hasCCall && typeof Module._swmm_run === 'function') {
-                    Module.ccall('swmm_run', 'number', ['string', 'string', 'string'], ['/in.inp', '/rpt.rpt', '/out.out']);
-                    ran = true;
-                } else if (typeof Module.run === 'function') {
-                    Module.run(['/in.inp', '/rpt.rpt', '/out.out']);
-                    ran = true;
+            const open = Module.cwrap('swmm_engine_open', 'number', ['number','string','string','string','number']);
+            check('open', open(engine, '/in.inp', '/rpt.rpt', '/out.out', 0));
+            check('initialize', Module._swmm_engine_initialize(engine));
+            check('start', Module._swmm_engine_start(engine, 1));
+            const totalDays = parseSimDurationDays(msg.inpText);
+            let last = -1, posted = -Infinity;
+            while (true) {
+                check('stride', Module._swmm_engine_stride(engine, msg.surface ? 20 : 250, elapsedPtr));
+                const elapsedDays = Module.getValue(elapsedPtr, 'double');
+                if (elapsedDays === 0) break;
+                if (!Number.isFinite(elapsedDays) || elapsedDays <= last) throw Error('El tiempo de simulación dejó de avanzar.');
+                last = elapsedDays;
+                if (totalDays && Date.now() - posted >= 100) {
+                    posted = Date.now();
+                    self.postMessage({type:'progress', elapsedDays, totalDays, fraction: Math.min(1, elapsedDays / totalDays)});
                 }
             }
-            if (!ran) throw new Error('No entry point found in SWMM WebAssembly module.');
-        } catch (err) {
-            // Emscripten's exit() throws ExitStatus — a report may still exist.
-            // Anything else is a genuine trap: the engine's exception handling
-            // (EXH) is MSVC-only and compiles to nothing under Emscripten, so a
-            // partial .rpt/.out must not be read back as this run's result.
-            if (err && err.name === 'ExitStatus') {
-                if (err.status !== undefined && err.status !== 0) {
-                    throw new Error('SWMM engine exited with error code ' + err.status);
-                }
-                self.postMessage({ type: 'err', text: 'SWMM engine exit: ' + (err.message || err) });
-            } else {
-                throw new Error('SWMM engine crashed: ' + ((err && err.message) || err));
+            if (msg.surface) {
+                check('sincronización final 2D', Module._localswmm_flush_surface(engine));
+                importScripts('surface-data.js?v=' + engineVersion);
+                surface = readSurface(Module, engine);
+                if (surface.depth.length !== expected) throw Error('El motor omitió triángulos del INP.');
             }
+            self.postMessage({type:'progress', elapsedDays:totalDays, totalDays, fraction:1, phase:'report'});
+            check('end', Module._swmm_engine_end(engine));
+            check('report', Module._swmm_engine_report(engine));
+            check('close', Module._swmm_engine_close(engine));
+        } finally {
+            Module._free(elapsedPtr);
+            Module._swmm_engine_destroy(engine);
         }
 
         let rpt = '';
@@ -275,11 +200,9 @@ if (globalThis.name !== 'em-pthread') {
         }
 
         busy = false;
-        if (outBuffer) {
-            self.postMessage({ type: 'done', rpt, outBuffer }, [outBuffer]);
-        } else {
-            self.postMessage({ type: 'done', rpt, outBuffer: null });
-        }
+        const buffers = surface ? Object.values(surface).filter(ArrayBuffer.isView).map(v => v.buffer) : [];
+        if (outBuffer) buffers.push(outBuffer);
+        self.postMessage({type:'done', rpt, outBuffer, surface}, buffers);
     } catch (err) {
         busy = false;
         self.postMessage({ type: 'error', message: err.message || String(err) });

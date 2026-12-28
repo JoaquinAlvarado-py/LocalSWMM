@@ -1,5 +1,7 @@
 # Local SWMM — Engineering Manual
 
+> For the integrated surface editor, see [Malla 2D and Run](docs/es/how-to/09-superficie-2d.md) and the [current engine build](MOTOR-1D-2D.md). Earlier references below to openSwmm2dWorker, the engine submodule and the split GPU pipeline describe historical versions.
+
 **Project:** Local SWMM (`LocalSWMM`)
 **Repository:** https://github.com/JoaquinAlvarado-py/LocalSWMM
 **Engine submodule:** [`openswmm.engine`](https://github.com/HydroCouple/openswmm.engine) (fork at `JoaquinAlvarado-py/openswmm.engine`)
@@ -159,7 +161,7 @@ cd LocalSWMM
 python3 server.py          # serves ./public on http://127.0.0.1:8080
 ```
 
-Open **http://127.0.0.1:8080** and add your Mapbox token to `public/config.js` (see §6) or the basemap won't load.
+Open **http://127.0.0.1:8080**. For Mapbox features, configure a token as described in §6.
 
 **Optional JS tooling install:**
 
@@ -175,11 +177,11 @@ npm install                # installs triangle-wasm (dev dependency, vendored co
 
 ## 6. Configuration & API Keys
 
-`public/config.js` is **git-ignored** and must exist for the map to work. It defines the global `CONFIG` object with three optional keys:
+Without a Mapbox token, the app uses MapLibre GL JS and [OpenFreeMap](https://openfreemap.org/quick_start/) for street maps. The optional, git-ignored file `public/config.js` defines the global `CONFIG` object.
 
 | Key | Required? | Used for | Where |
 |---|---|---|---|
-| `MAPBOX_ACCESS_TOKEN` | Yes (map) | Mapbox GL basemaps, terrain DEM, buildings | `app.js:10-14` (`mapboxgl.accessToken`) |
+| `MAPBOX_ACCESS_TOKEN` | Only for Mapbox | Mapbox GL basemaps, satellite, terrain DEM, buildings | `app.js` (`mapboxgl.accessToken`) |
 | `GOOGLE_MAPS_API_KEY` | No | Google Street View overlay | `index.html:758-763` (lazy loader) |
 | `OPENTOPOGRAPHY_API_KEY` | No | OpenTopography DEM endpoints (COP30, USGS10m, …) | `app.js:446` |
 

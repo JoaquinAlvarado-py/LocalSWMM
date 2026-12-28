@@ -4,7 +4,7 @@ class InpExporter {
 
     pad(v, w) { return String(v).padEnd(w); }
 
-    generateInp(net) {
+    generateInp(net, includeSurface = true) {
         const opt = net.options || {};
         // Keep the imported flow unit (CMS â‰  LPS: DWF baselines etc. scale
         // with it) unless the UI unit system no longer matches it.
@@ -665,7 +665,8 @@ class InpExporter {
             }
         }
 
-        return L.join('\n');
+        const input = L.join('\n');
+        return includeSurface && net.mesh2DIndexed ? Mesh2DExport.append(net, input) : input;
     }
 
     downloadInp(net) {

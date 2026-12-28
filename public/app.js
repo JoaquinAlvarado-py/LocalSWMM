@@ -7,18 +7,20 @@
     const DEFAULT_CENTER = [-71.254, -29.908]; // La Serena, Chile
     const DEFAULT_ZOOM = 15.2;
 
-    if (typeof mapboxgl !== 'undefined' && typeof CONFIG !== 'undefined') {
+    if (typeof mapboxgl !== 'undefined' && !useMapLibre) {
         mapboxgl.accessToken = CONFIG.MAPBOX_ACCESS_TOKEN;
-    } else if (typeof CONFIG === 'undefined') {
-        console.error('config.js missing! Mapbox features may fail.');
+    } else if (useMapLibre) {
+        const satellite = document.querySelector('#map-style-pills [data-style=satellite]');
+        satellite.disabled = true;
+        satellite.title = 'Requires a Mapbox access token';
     }
 
     const MAP_STYLES = {
-        streets: 'mapbox://styles/mapbox/streets-v12',
+        streets: useMapLibre ? 'https://tiles.openfreemap.org/styles/positron' : 'mapbox://styles/mapbox/streets-v12',
         satellite: 'mapbox://styles/mapbox/satellite-streets-v12',
         blank: {
             version: 8,
-            glyphs: 'mapbox://fonts/mapbox/{fontstack}/{range}.pbf',
+            glyphs: useMapLibre ? 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf' : 'mapbox://fonts/mapbox/{fontstack}/{range}.pbf',
             sources: {},
             layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#f8f9fa' } }]
         }
@@ -159,7 +161,7 @@
         if (typeof mapboxgl === 'undefined') {
             throw new Error('Mapbox GL JS library failed to load.');
         }
-        if (!mapboxgl.supported || !mapboxgl.supported({ failIfMajorPerformanceCaveat: false })) {
+        if (mapboxgl.supported && !mapboxgl.supported({ failIfMajorPerformanceCaveat: false })) {
             console.warn('Mapbox GL JS supported() returned false. Hardware acceleration or WebGL is disabled.');
         }
         map = new mapboxgl.Map({
@@ -371,6 +373,7 @@
                 type: 'symbol',
                 source: 'swmm-links',
                 layout: {
+                    ...(useMapLibre ? { 'text-font': ['Noto Sans Regular'] } : {}),
                     'symbol-placement': 'line',
                     'symbol-spacing': 80,
                     'text-field': '>',
@@ -402,6 +405,7 @@
                 source: 'swmm-nodes',
                 minzoom: 14,
                 layout: {
+                    ...(useMapLibre ? { 'text-font': ['Noto Sans Regular'] } : {}),
                     'text-field': ['get', 'id'],
                     'text-size': 10,
                     'text-offset': [0, 1.3],
@@ -648,7 +652,7 @@
         if (map.setTerrain) map.setTerrain(null);
         if (map.setFog) map.setFog(null);
         if (window.App.is3D) {
-            if (window.App.currentStyle !== 'blank') {
+            if (window.App.currentStyle !== 'blank' && !useMapLibre) {
                 add3DBuildings();
             }
             if (map.getPitch() < 30) map.easeTo({ pitch: 55, duration: 800 });
@@ -695,6 +699,7 @@
         }
 
         // Fallback or default to Mapbox DEM
+        if (useMapLibre) return null;
         try {
             if (!map.getSource('terrain-dem')) {
                 map.addSource('terrain-dem', {
@@ -725,7 +730,7 @@
     };
 
     window.sampleDEMElevation = function (lngLat) {
-        if (!map) return null;
+        if (!map || useMapLibre) return null;
         try {
             if (!map.getSource('terrain-dem')) {
                 map.addSource('terrain-dem', {
@@ -838,8 +843,9 @@
 
     // ---------- Style switching ----------
     window.setMapStyle = function (styleKey) {
+        if (useMapLibre && styleKey === 'satellite') return;
         window.App.currentStyle = styleKey;
-        map.setStyle(MAP_STYLES[styleKey]);
+        map.setStyle(MAP_STYLES[styleKey], {diff:false});
         // network layers re-added on style.load
     };
 
@@ -871,7 +877,7 @@
 
     // ---------- Fit view to network ----------
     window.fitToNetwork = function () {
-        const coords = Net.bounds();
+        const coords = Net.mesh2DIndexed && !Net.nodeCount ? window.MeshView.bounds() : Net.bounds();
         if (!coords || !coords.length) return;
         const validCoords = coords.filter(c => c && c.length >= 2 && !isNaN(c[0]) && !isNaN(c[1]));
         if (!validCoords.length) return;
@@ -989,6 +995,7 @@
             normalizeLocalCoords(model);
         }
 
+        if (model.mesh2DIndexed && !model.mesh2DIndexed.origin && coordType === 'utm') model.mesh2DIndexed.epsg = epsgCode;
         window.loadModelIntoNetwork(model);
     }
     window.applyProjectionAndLoad = applyProjectionAndLoad;
@@ -1005,6 +1012,7 @@
                 links: model.links || [],
                 subcatchments: model.subcatchments || [],
                 timeseries: model.timeseries || {},
+                mesh2DIndexed: model.mesh2DIndexed || null,
                 rawSections: model.rawSections || {},
                 importedLayers: model.importedLayers || []
             };
@@ -1041,24 +1049,6 @@
         window.clearSelection && window.clearSelection();
         setTimeout(() => window.fitToNetwork(), 100);
     };
-
-    // WASM simulation run
-    let swmmModulePromise = null;
-    function getSwmmModule() {
-        if (!swmmModulePromise) {
-            const factory = (typeof createModule === 'function') ? createModule : null;
-            if (!factory) {
-                return Promise.reject(new Error('SWMM WASM engine not found (swmm6wasm.js missing).'));
-            }
-            // Pass noInitialRun: true so it doesn't crash trying to call main() on load
-            swmmModulePromise = factory({
-                noInitialRun: true,
-                print: (text) => console.log('SWMM:', text),
-                printErr: (text) => console.warn('SWMM Err:', text)
-            });
-        }
-        return swmmModulePromise;
-    }
 
     // ---------- top middle progress bar helper (deprecated: replaced by Run Status modal) ----------
     window.showTopProgress = function () {};
@@ -1112,7 +1102,7 @@
         return new Promise((resolve, reject) => {
             let worker = null;
             try {
-                worker = new Worker('parseWorker.js?v=' + (typeof BUILD_STAMP !== 'undefined' ? BUILD_STAMP : Date.now()));
+                worker = new Worker('parseWorker.js?v=mesh2-' + (typeof BUILD_STAMP !== 'undefined' ? BUILD_STAMP : Date.now()));
             } catch (e) {
                 try { resolve(window.inpParser.parse(text)); }
                 catch (err) { reject(err); }
@@ -1120,6 +1110,7 @@
             }
             worker.onmessage = (ev) => {
                 const msg = ev.data || {};
+                if (msg.type === 'done' || msg.type === 'error') worker.terminate();
                 if (msg.type === 'progress') {
                     window.updateLoadingOverlay(msg.pct, msg.stage);
                 } else if (msg.type === 'done') {
@@ -1139,24 +1130,6 @@
             worker.postMessage({ text });
         });
     };
-
-    // ---------- simulation in a Web Worker ----------
-    // One persistent worker: it fetches + compiles the engine binary once
-    // (started at page load, below) and each run only re-instantiates it.
-    // ---------- simulation in a Web Worker ----------
-    // One persistent worker: it fetches + compiles the engine binary once
-    // (started at page load, below) and each run only re-instantiates it.
-    let simWorker = null;
-    function getSimWorker() {
-        if (!simWorker) {
-            simWorker = new Worker('simWorker.js?v=' + (typeof BUILD_STAMP !== 'undefined' ? BUILD_STAMP : Date.now()));
-            simWorker.onerror = () => {
-                try { simWorker.terminate(); } catch (e) { }
-                simWorker = null;
-            };
-        }
-        return simWorker;
-    }
 
     // --- Run Status Modal Elements & Handlers ---
     const runStatusModal = document.getElementById('run-status-modal');
@@ -1185,6 +1158,8 @@
         if (runStatusMinimized) runStatusMinimized.classList.add('hidden');
     }
 
+    let simWorker = null;
+    let cancelRun = null;
     let simProgressTimer = null;
 
     function formatDaysHrsMin(daysFraction) {
@@ -1246,6 +1221,8 @@
         if (simWorker) {
             try { simWorker.terminate(); } catch (e) { }
             simWorker = null;
+            cancelRun?.();
+            cancelRun = null;
         }
         hideRunStatusModals();
         window.hideTopProgress(false);
@@ -1327,16 +1304,17 @@
         return 3500;
     }
 
-    function runSimulationInWorker(inpText, targetDurationMs) {
+    function runSimulationInWorker(inpText, targetDurationMs, surface) {
         return new Promise((resolve, reject) => {
             let worker = null;
             try {
-                worker = getSimWorker();
+                simWorker = worker = new Worker('simWorker.js?v=mesh1-' + (typeof BUILD_STAMP !== 'undefined' && BUILD_STAMP !== 'dev' ? BUILD_STAMP : 'ec79ccb5'));
             } catch (e) {
-                reject(e); // caller falls back to main-thread run
+                reject(e);
                 return;
             }
 
+            cancelRun = () => reject(new DOMException('Simulation stopped by user.', 'AbortError'));
             // Show Run Status Modal
             const bannerText = runStatusModal ? runStatusModal.querySelector('.computing-text') : null;
             if (bannerText) bannerText.textContent = 'Computing ...';
@@ -1379,6 +1357,10 @@
 
             worker.onmessage = (ev) => {
                 const msg = ev.data || {};
+                if (msg.type === 'done' || msg.type === 'error') {
+                    worker.terminate();
+                    if (simWorker === worker) { simWorker = null; cancelRun = null; }
+                }
                 if (msg.type === 'progress') {
                     // engine-reported simulated time (fraction of total duration)
                     if (typeof msg.fraction === 'number' && isFinite(msg.fraction)) {
@@ -1407,7 +1389,7 @@
                     const { days: finalDays, hrsMinStr: finalHrsMin } = formatDaysHrsMin(effectiveTotalDays);
                     updateRunStatusUI(100, finalDays, finalHrsMin);
                     setTimeout(() => hideRunStatusModals(), 250);
-                    resolve({ rpt: msg.rpt, outBuffer: msg.outBuffer });
+                    resolve(msg);
                 } else if (msg.type === 'error') {
                     if (simProgressTimer) { clearInterval(simProgressTimer); simProgressTimer = null; }
                     hideRunStatusModals();
@@ -1418,113 +1400,29 @@
                 if (simProgressTimer) { clearInterval(simProgressTimer); simProgressTimer = null; }
                 hideRunStatusModals();
                 try { worker.terminate(); } catch (err) { }
-                if (simWorker === worker) simWorker = null;
+
+                if (simWorker === worker) { simWorker = null; cancelRun = null; }
                 reject(new Error(e.message || 'Simulation worker failed to start.'));
             };
-            worker.postMessage({ type: 'run', inpText, targetDurationMs });
+            worker.postMessage({ type: 'run', inpText, targetDurationMs, surface });
         });
-    }
-
-    // pre-warm: compile the engine while the user is still editing
-    try { getSimWorker(); } catch (e) { }
-
-    // Main-thread fallback (previous behavior) for environments without workers
-    async function runSimulationOnMainThread(inpText) {
-        updateRunStatusUI(0, 0, '00:00');
-        if (runStatusModal) runStatusModal.classList.remove('hidden');
-
-        const Module = await getSwmmModule();
-        // let the UI paint before the synchronous run blocks the thread
-        await new Promise(r => setTimeout(r, 50));
-
-        Module.FS.writeFile('/in.inp', inpText);
-        try {
-            let ran = false;
-            const hasEngineCreate = typeof Module._swmm_engine_create === 'function';
-            if (hasEngineCreate && typeof Module.cwrap === 'function') {
-                const create = Module.cwrap('swmm_engine_create', 'number', []);
-                const open = Module.cwrap('swmm_engine_open', 'number', ['number', 'string', 'string', 'string', 'number']);
-                const initialize = Module.cwrap('swmm_engine_initialize', 'number', ['number']);
-                const start = Module.cwrap('swmm_engine_start', 'number', ['number', 'number']);
-                const stride = Module.cwrap('swmm_engine_stride', 'number', ['number', 'number', 'number']);
-                const end = Module.cwrap('swmm_engine_end', 'number', ['number']);
-                const report = Module.cwrap('swmm_engine_report', 'number', ['number']);
-                const close = Module.cwrap('swmm_engine_close', 'number', ['number']);
-                const destroy = Module.cwrap('swmm_engine_destroy', null, ['number']);
-
-                const engine = create();
-                const openRes = open(engine, '/in.inp', '/rpt.rpt', '/out.out', 0);
-                if (openRes !== 0) throw new Error('SWMM engine open failed with status code ' + openRes);
-                initialize(engine);
-                start(engine, 1);
-                const elapsedPtr = Module._malloc ? Module._malloc(8) : 0;
-                stride(engine, 10000000, elapsedPtr);
-                if (elapsedPtr && typeof Module._free === 'function') Module._free(elapsedPtr);
-                end(engine);
-                report(engine);
-                close(engine);
-                destroy(engine);
-                ran = true;
-            } else if (typeof Module.callMain === 'function') {
-                console.log('Running via callMain');
-                Module.callMain(['/in.inp', '/rpt.rpt', '/out.out']);
-                ran = true;
-            } else {
-                // Safely check for ccall to avoid getter aborts in newer Emscripten
-                let hasCCall = false;
-                try { hasCCall = typeof Module.ccall === 'function'; } catch (e) { }
-
-                if (hasCCall && typeof Module._swmm_run === 'function') {
-                    console.log('Running via ccall(swmm_run)');
-                    Module.ccall('swmm_run', 'number', ['string', 'string', 'string'], ['/in.inp', '/rpt.rpt', '/out.out']);
-                    ran = true;
-                } else if (typeof Module.run === 'function') {
-                    console.log('Running via run (fallback)');
-                    Module.run(['/in.inp', '/rpt.rpt', '/out.out']);
-                    ran = true;
-                }
-            }
-
-            if (!ran) {
-                throw new Error('No entry point found in SWMM WebAssembly module.');
-            }
-
-        } catch (e) {
-            // Emscripten's exit() throws — a report may still exist
-            console.warn('SWMM engine exit:', e);
-        }
-
-        let rpt = '';
-        try {
-            rpt = Module.FS.readFile('/rpt.rpt', { encoding: 'utf8' });
-        } catch (err) {
-            hideRunStatusModals();
-            throw new Error('Simulation produced no report file.');
-        }
-
-        let outBuffer = null;
-        try {
-            const outBytes = Module.FS.readFile('/out.out');
-            outBuffer = outBytes.buffer.slice(outBytes.byteOffset, outBytes.byteOffset + outBytes.byteLength);
-        } catch (err) {
-            console.warn('Simulation produced no binary .out file.');
-        }
-
-        hideRunStatusModals();
-        return { rpt, outBuffer };
     }
 
     window.runSimulation = async function () {
         const btnRun = document.getElementById('btn-run');
-        if (Net.nodeCount === 0) {
+        const simulate2D=!!Net.mesh2DIndexed && (!Net.nodeCount || Net.mesh2DIndexed.enabled!==false);
+        if (!simulate2D && Net.nodeCount === 0) {
             window.showResultsWarning('Build a network with at least one node before running.');
             return;
         }
-        if (!Net.nodes.some(n => n.type === 'OUTFALL')) {
+        if (!simulate2D && !Net.nodes.some(n => n.type === 'OUTFALL')) {
             window.showResultsWarning('The network needs at least one outfall node.');
             return;
         }
-        const inpText = window.inpExporter.generateInp(Net);
+        let inpText;
+        try { inpText = window.inpExporter.generateInp(Net,simulate2D); }
+        catch (err) { window.showResultsWarning(err.message); return; }
+        window.dispatchEvent(new Event('swmm:runstart'));
         btnRun.disabled = true;
         btnRun.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/></svg> Running…';
         
@@ -1538,18 +1436,11 @@
         const simStartTime = Date.now();
 
         try {
-            let result;
-            try {
-                // Preferred: run in a worker so the UI stays interactive
-                result = await runSimulationInWorker(inpText, targetDuration);
-            } catch (workerErr) {
-                console.warn('Simulation worker unavailable, running on main thread:', workerErr);
-                result = await runSimulationOnMainThread(inpText);
-            }
-
+            const result = await runSimulationInWorker(inpText, targetDuration, simulate2D);
             const { rpt, outBuffer } = result;
+            if (result.surface) window.MeshView.results(result, inpText, simStartTime);
 
-            if (outBuffer && window.SWMMOutParser) {
+            if (outBuffer && window.SWMMOutParser && (!result.surface || Net.nodeCount > 0)) {
                 const outParser = new window.SWMMOutParser(outBuffer);
                 outParser.parse();
                 window.App.outData = outParser;
@@ -1558,12 +1449,13 @@
             }
 
             window.App.lastRunReport = rpt;
-            console.log(rpt);
             window.displayResults(rpt, window.App.outData);
+            window.dispatchEvent(new CustomEvent('swmm:results', { detail: { rpt, inpText } }));
 
             // Save actual duration for subsequent runs
             window.App.lastSimDuration = Date.now() - simStartTime;
         } catch (err) {
+            if (err.name === 'AbortError') return;
             console.error('Simulation failed:', err);
             window.showResultsWarning('Simulation failed: ' + err.message);
         } finally {

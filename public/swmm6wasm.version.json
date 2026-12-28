@@ -1,5 +1,10 @@
 {
-  "engineCommit": "ec280d2cb7d10fe6761ee89ba58ef3cf5fd87c58",
-  "engineDescribe": "v6.0.0-alpha.3-3-gec280d2c",
-  "builtAtUtc": "2026-08-12T22:21:44Z"
+  "engineRepository": "https://github.com/HydroCouple/openswmm.engine.git",
+  "engineCommit": "ec79ccb5810ed2ae315f88b6574b4aa05309c209",
+  "engineBranch": "swmm6_rel",
+  "engineDescribe": "6.0.0-alpha.4+ec79ccb5",
+  "emscripten": "emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 7.0.5 (8a4769663e53a3b44b1da03809cb079b45e032a4)",
+  "builtAtUtc": "2026-12-28T15:32:05+00:00",
+  "surfaceOutput": "bulk C API, no HDF5",
+  "threads": 4
 }

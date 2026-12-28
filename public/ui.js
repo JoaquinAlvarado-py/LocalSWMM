@@ -104,11 +104,12 @@
             // parse off the main thread so the UI stays responsive on large files
             const model = await window.parseInpAsync(text);
             window.hideLoadingOverlay();
-            if (!model.nodes.length) {
+            if (!model.nodes.length && !model.mesh2DIndexed) {
                 alert('No nodes with coordinates found in the .inp file.');
                 return;
             }
-            window.openProjectionModal(model);
+            if (model.mesh2DIndexed && !model.nodes.some(n=>n.type !== "RAINGAGE")) window.loadModelIntoNetwork(model);
+            else window.openProjectionModal(model);
         } catch (err) {
             window.hideLoadingOverlay();
             alert('Failed to parse .inp file: ' + err.message);
@@ -123,7 +124,7 @@
             const text = await res.text();
             window.updateLoadingOverlay(20, 'Parsing…');
             const model = await window.parseInpAsync(text);
-            if (!model.nodes.length) {
+            if (!model.nodes.length && !model.mesh2DIndexed) {
                 window.hideLoadingOverlay();
                 alert('No nodes with coordinates found in the .inp file.');
                 return;
@@ -132,7 +133,8 @@
             if (window.applyProjectionAndLoad) {
                 await window.applyProjectionAndLoad(model, 'utm', 'EPSG:25832');
             } else {
-                window.openProjectionModal(model);
+                if (model.mesh2DIndexed && !model.nodes.some(n=>n.type !== "RAINGAGE")) window.loadModelIntoNetwork(model);
+            else window.openProjectionModal(model);
             }
             window.hideLoadingOverlay();
         } catch (err) {
@@ -289,12 +291,12 @@
     });
 
     document.getElementById('btn-export-inp').addEventListener('click', () => {
-        if (Net.nodeCount === 0) { alert('Nothing to export — the network is empty.'); return; }
-        window.inpExporter.downloadInp(Net);
+        if (!Net.mesh2DIndexed && Net.nodeCount === 0) { alert('Nothing to export — the network is empty.'); return; }
+        try { window.inpExporter.downloadInp(Net); } catch (err) { alert(err.message); }
     });
 
     document.getElementById('btn-clear').addEventListener('click', () => {
-        if (Net.nodeCount === 0 && Net.linkCount === 0 && !Net.subcatchments.length) return;
+        if (!Net.mesh2DIndexed && Net.nodeCount === 0 && Net.linkCount === 0 && !Net.subcatchments.length) return;
         if (!confirm('Clear the whole network? This can be undone with Ctrl+Z.')) return;
         Tools.clearSelection(false);
         window.clearResults();

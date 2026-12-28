@@ -8,7 +8,7 @@ import { Worker as NodeWorker } from 'node:worker_threads';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const PUBLIC = join(dirname(dirname(fileURLToPath(import.meta.url))), '..', 'public');
+const PUBLIC = join(dirname(dirname(fileURLToPath(import.meta.url))), '..', process.env.SWMM_BUILD ? 'build/wasm' : 'public');
 const GLUE = join(PUBLIC, 'swmm6wasm.js');
 
 export function installWorkerShim() {

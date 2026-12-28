@@ -1,127 +1,24 @@
-# How to Build the WASM Engine from Source
+# Build the browser engine
 
-Build the OpenSWMM engine for WebAssembly with Emscripten and vcpkg, and regenerate the engine binaries in `public/`.
+The application ships with a compiled engine. To rebuild it, start in the repository root with Git, Python 3.10+, CMake 3.21+, Ninja and Node.js 22+. These commands target PowerShell on Windows. Skip the SDK installation if already present.
 
-## 1. Toolchain locations
-
-| Tool | Location | Version (reference) |
-|---|---|---|
-| Emscripten SDK | `.tools/emsdk/` (git-ignored) | `emcc` 6.0.6 |
-| vcpkg | `.tools/vcpkg/` (git-ignored) | 2026-07-27 |
-| CMake | system (`pacman -S cmake`) | ≥ 4.4.0 required by vcpkg baseline |
-| Ninja | system | build generator (`-G Ninja`) |
-| Node | system | for scripts + `npm install` |
-
-### Install from scratch (Arch/EndeavourOS)
-
-```bash
-sudo pacman -S --needed base-devel nodejs npm cmake ninja curl zip unzip tar git
-git clone --branch experimental <repo> && cd LocalSWMM
-git submodule update --init --recursive          # fetch third_party/openswmm-engine
-mkdir -p .tools
-git clone --depth 1 https://github.com/emscripten-core/emsdk.git .tools/emsdk
-cd .tools/emsdk && ./emsdk install latest && ./emsdk activate latest && cd ../..
-git clone --depth 1 https://github.com/microsoft/vcpkg.git .tools/vcpkg
-cd .tools/vcpkg && ./bootstrap-vcpkg.sh -disableMetrics && cd ../..
-npm install
+```powershell
+git clone https://github.com/emscripten-core/emsdk.git .tools/emsdk
+python .tools/emsdk/emsdk.py install 7.0.5
+python .tools/emsdk/emsdk.py activate 7.0.5
+. .\.tools\emsdk\emsdk_env.ps1
+python scripts/build-engine.py --jobs 6
+$env:SWMM_BUILD = '1'
+npm.cmd run test:surface
+node scripts/test-surface.mjs --bellinge
+npm.cmd run test:chile
+Remove-Item Env:SWMM_BUILD
+python scripts/build-engine.py --install
+python server.py
 ```
 
-## 2. The build configuration
+Stop on any error before installation. On Linux or macOS, use `source .tools/emsdk/emsdk_env.sh`, `export SWMM_BUILD=1`, `npm` and `unset SWMM_BUILD`.
 
-The build compiles OpenSWMM with `emcmake cmake` and Ninja:
+The build script stages a clean archive of the [pinned upstream source](https://github.com/HydroCouple/openswmm.engine/tree/ec79ccb5810ed2ae315f88b6574b4aa05309c209) under `build/wasm/source-ec79ccb5810e`. It builds HydroCouple’s own `openswmm_engine` target with a missing C++ header supplied to the output translation unit. LocalSWMM calls the router’s `flushPendingBatch` before the final read. The browser build reads bulk results through the C API and excludes native dynamic plugins and HDF5. The legacy submodule is unused.
 
-1. Locates `.tools/emsdk`, `.tools/vcpkg`, source `cmake/wasm`, build dir `build/wasm`; sources `emsdk_env.sh` if `emcmake` isn't on PATH.
-2. Guards: engine submodule present; vcpkg toolchain present.
-3. Exports `VCPKG_DEFAULT_TRIPLET=wasm32-emscripten`, `VCPKG_OVERLAY_TRIPLETS=$ROOT/vcpkg-triplets`, `EMCC_SKIP_SANITY_CHECK=1`.
-4. `emcmake cmake -S cmake/wasm -B build/wasm -G Ninja` with flags:
-
-| Flag | Value |
-|---|---|
-| `CMAKE_BUILD_TYPE` | `Release` |
-| `CMAKE_TOOLCHAIN_FILE` | `.tools/vcpkg/scripts/buildsystems/vcpkg.cmake` |
-| `VCPKG_CHAINLOAD_TOOLCHAIN_FILE` | `$EMSDK/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake` |
-| `VCPKG_TARGET_TRIPLET` / `VCPKG_DEFAULT_TRIPLET` | `wasm32-emscripten` |
-| `VCPKG_MANIFEST_DIR` | repo root |
-| `VCPKG_MANIFEST_NO_DEFAULT_FEATURES` | `ON` |
-| `OPENSWMM_FORCE_SCALAR` | `ON` (no SIMD on wasm32) |
-| `OPENSWMM_ENABLE_LTO` | `OFF` |
-| `OPENSWMM_WITH_GEOPACKAGE` | `OFF` |
-| `OPENSWMM_BUILD_GPU_PLUGIN` | `OFF` |
-| `OPENSWMM_BUILD_TESTS` | `OFF` |
-| `CMAKE_CROSSCOMPILING_EMULATOR` | `.tools/emsdk/node/*/bin/node` (so `FindOpenMP` can run its probe) |
-| `CMAKE_C_FLAGS` / `CMAKE_CXX_FLAGS` | `-fopenmp` (defines `SWMM_USE_OPENMP` → the solver's `#pragma omp` loops go live) |
-| `OPENSWMM_INSTALL` | `OFF` |
-
-The wrapper `cmake/wasm/CMakeLists.txt` adds `-pthread` + `-s PTHREAD_POOL_SIZE=4` (+ `PTHREAD_POOL_SIZE_STRICT=0`): the OpenMP loops map to Emscripten pthreads backed by `SharedArrayBuffer`. That makes the build **browser-only** — the page must be cross-origin isolated (COOP/COEP; see `public/_headers` / `server.py`). Models opt in with `THREADS n` in `[OPTIONS]` (default 1, bit-identical results).
-
-5. `cmake --build build/wasm --parallel` (the static `libopenswmm.engine.a` links into the modular JS/WASM pair).
-6. **Outputs** `public/swmm6wasm.wasm` and `public/swmm6wasm.js`.
-7. **Stamps** `public/swmm6wasm.version.json` with `engineCommit`, `engineDescribe` (`git describe --always --dirty --tags`), `builtAtUtc`.
-
-## 3. The vcpkg manifest & triplet
-
-Root `vcpkg.json` deps: **`eigen3`, `hdf5`, `nlohmann-json`, `sundials`**.
-
-
-`vcpkg-triplets/wasm32-emscripten.cmake` (why each line matters):
-
-| Line | Meaning |
-|---|---|
-| `VCPKG_TARGET_ARCHITECTURE wasm32` | 32-bit wasm ABI |
-| `VCPKG_CRT_LINKAGE static` / `VCPKG_LIBRARY_LINKAGE static` | static only — Emscripten links everything into one `.wasm` |
-| `VCPKG_CMAKE_SYSTEM_NAME Emscripten` | vcpkg Emscripten cross-build mode |
-| `VCPKG_ENV_PASSTHROUGH_UNTRACKED "EMSDK;EMSDK_NODE;EMSDK_PYTHON;PATH"` | ports inherit the SDK env |
-| `VCPKG_CHAINLOAD_TOOLCHAIN_FILE "$ENV{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake"` | the actual Emscripten platform module |
-| `VCPKG_BUILD_TYPE release` | release variants only |
-
-> **Manifest subtlety:** the engine submodule ships its *own* `vcpkg.json` (gtest, sqlite3, kokkos…). Because the WASM wrapper consumes the engine via `add_subdirectory`, vcpkg honors only the **top-level** manifest (`VCPKG_MANIFEST_DIR=$ROOT`), so the root manifest governs the WASM build. `VCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON` keeps unneeded engine default features out.
-
-## 4. The CMake wrapper — `cmake/wasm/CMakeLists.txt`
-
-The wrapper exists because upstream removed the `OPENSWMM_WASM_INJECT_FILE` hook, so the wasm target can no longer be declared inside the engine tree. The wrapper:
-
-- `add_subdirectory(../../third_party/openswmm-engine …)` (same embedding the upstream Python bindings use).
-- Compiles the engine C API and links against `openswmm_engine`.
-- Outputs `swmm6wasm` into `public/`.
-
-**emcc link flags** (`cmake/wasm/CMakeLists.txt:34-48`) and their meaning:
-
-| Flag | Meaning |
-|---|---|
-| `-s WASM=1` | WebAssembly output |
-| `-s MODULARIZE=1`, `-s EXPORT_NAME=createOpenSwmm` | wrap output in the factory function |
-| `-s EXPORT_ES6=0`, `-s ENVIRONMENT=web,worker` | classic wrapper, usable in main thread + workers |
-| `-s ALLOW_MEMORY_GROWTH=1` | heap can grow past `INITIAL_MEMORY` |
-| `-s FILESYSTEM=1` | MEMFS virtual FS (for `.inp`/`.rpt`/`.out`) |
-| `-s DISABLE_EXCEPTION_CATCHING=0` | keep C++ exceptions |
-| `--no-entry` | library module, no `main` |
-| `-s EXPORTED_RUNTIME_METHODS=['cwrap','FS','getValue']` | runtime helpers |
-| `-s EXPORTED_FUNCTIONS=[…31 symbols…]` | exact C API surface |
-| `-s INITIAL_MEMORY=134217728` (128 MiB), `-s STACK_SIZE=5242880` (5 MiB) | memory sizing |
-| `-s WASM_ASYNC_COMPILATION=1` | async compile (all callers use `instantiateWasm`) |
-
-## 5. The engine submodule & the wasm compatibility fix
-
-`third_party/openswmm-engine` is a **git submodule** (`https://github.com/JoaquinAlvarado-py/openswmm.engine.git`). The `experimental` branch pins a commit that is **not buildable for Emscripten out of the box**: `src/engine/plugins/PluginFactory.cpp` uses `dlopen`/`dlsym` and its platform `#if` chain doesn't handle `__EMSCRIPTEN__` (`#error "PluginFactory: unsupported platform"`).
-
-The fix (commit `85e4be38`, *"fix(wasm): emscripten compatibility and build shims for web execution"*, cherry-picked from the engine's `swmm6_rel` branch onto the pinned `2932a5b` and committed locally) makes the wasm build work by:
-
-1. Building `openswmm_engine` and the legacy libraries as **STATIC** under `EMSCRIPTEN` (`src/engine/CMakeLists.txt`, `src/legacy/*/CMakeLists.txt`).
-2. Stripping `__attribute__((visibility(...)))` export macros (`include/openswmm/engine/openswmm_engine_export.h`, `openswmm_legacy_solver_export.h`).
-3. Adding Emscripten no-ops to `PluginFactory.cpp`: dynamic loading disabled, `discover()` early-returns, `.wasm` treated as a shared-library extension.
-4. Re-adding the `OPENSWMM_WASM_INJECT_FILE` include hook in the top-level `CMakeLists.txt`.
-
-The LocalSWMM repo carries commit `83dc0df` *"submodule: pin openswmm-engine with wasm compatibility fix"* which moves the gitlink to `85e4be38`. The engine is otherwise described as `v6.0.0-alpha.1-347-g85e4be38`.
-
-> ⚠️ **If you re-pin the submodule or run `git submodule update`, keep the wasm-compat commit** or the WASM build will fail again at `PluginFactory.cpp`. The prebuilt binaries in `public/` were built from `85e4be38` and are unaffected by the submodule pointer.
-
-## 6. Rebuild the WASM engine
-
-```bash
-cd ~/LocalSWMM
-emcmake cmake -S cmake/wasm -B build/wasm -G Ninja
-cmake --build build/wasm --parallel
-# outputs: public/swmm6wasm.{js,wasm}, public/swmm6wasm.version.json
-```
-
-First build compiles the four vcpkg ports for `wasm32-emscripten` (Eigen/HDF5/nlohmann-json/SUNDIALS) — allow 10–40 minutes. Subsequent builds use the vcpkg binary cache. The rebuilt binaries are **tracked files** — commit them with the engine stamp when they change.
+After testing, `--install` copies the JS, WASM, version manifest, license and NOTICE into `public/`. Keep these files together and update the worker commit check and cache version when changing the engine. Run the application on localhost or HTTPS with cross-origin isolation for pthreads. Test both **Visor 2D** samples and an editor model before release.

@@ -1,6 +1,6 @@
 # Documentación de LocalSWMM
 
-Local SWMM es una aplicación web para modelado y simulación hidráulica 1D de redes de alcantarillado pluvial y sanitario. El motor (HydroCouple OpenSWMM, compilado a WebAssembly) corre completamente en el navegador.
+LocalSWMM permite editar redes de drenaje 1D y [simular superficies 2D y modelos acoplados](how-to/09-superficie-2d). El motor de HydroCouple OpenSWMM se ejecuta en el navegador mediante WebAssembly. El módulo de superficie es experimental.
 
 Esta documentación está organizada con [Diátaxis](https://diataxis.fr/), que divide la documentación según la necesidad del usuario en cuatro cuadrantes:
 
