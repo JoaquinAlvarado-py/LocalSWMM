@@ -7,12 +7,12 @@
         table.replaceChildren();
         const m = draft;
         el('summary').textContent = !m ? 'Sin malla. Genera una desde el proyecto o importa un INP con secciones 2D.' :
-            m.vertices.length + ' vértices · ' + m.triangles.length + ' triángulos · ' +
+            m.vertices.length + ' vértices · ' + m.triangles.length + ' celdas · ' +
             (m.vertexNodeMap.length + m.triangleNodeMap.length) + ' conexiones';
         if (!m) return;
         const repeated=[...m.vertexNodeMap,...m.triangleNodeMap].filter(r=>r.replaced).length;
         if (repeated) el('summary').textContent+=' · '+repeated+' filas superpuestas. El motor usa el último nodo por vértice.';
-        for (const [kind,rows] of [['Vértice',m.vertexNodeMap],['Triángulo',m.triangleNodeMap]]) {
+        for (const [kind,rows] of [['Vértice',m.vertexNodeMap],['Celda',m.triangleNodeMap]]) {
             for (const row of rows) {
                 const item = document.createElement('div');
                 const edit = document.createElement('button'), remove = document.createElement('button');
@@ -115,7 +115,7 @@
                 const [i,j,type,param]=line.split(/\s+/);
                 if (id==='boundary') {
                     const name=type?.toUpperCase();
-                    if (!index(i,draft.triangles.length) || !index(j,3) || !types.includes(name) ||
+                    if (!index(i,draft.triangles.length) || !index(j,draft.triangles[+i].v.length) || !types.includes(name) ||
                         (name!=='WALL' && (!param || param==='*')) ||
                         (types.slice(1,4).includes(name) && !Number.isFinite(+param)))
                         throw Error('Condición de borde inválida · '+line);

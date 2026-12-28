@@ -665,7 +665,8 @@ class InpExporter {
             }
         }
 
-        const input = L.join('\n');
+        const generated = L.join('\n');
+        const input = net.inputBundle ? ProjectFiles.restoreInput(net.inputBundle,generated) : generated;
         return includeSurface && net.mesh2DIndexed ? Mesh2DExport.append(net, input) : input;
     }
 

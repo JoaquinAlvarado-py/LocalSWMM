@@ -92,28 +92,53 @@
     });
 
     const inpInput = document.getElementById('inp-file-input');
-    document.getElementById('btn-load-inp').addEventListener('click', () => inpInput.click());
-    inpInput.addEventListener('change', async (e) => {
-        const file = e.target.files[0];
+    const pick = accept => { inpInput.accept=accept; inpInput.click(); };
+    for (const id of ['btn-load-inp','btn-load-bundle'])
+        document.getElementById(id).onclick=()=>pick('.inp,.2dm,.dat');
+    document.getElementById('btn-load-mesh').onclick=()=>pick('.2dm');
+    document.getElementById('btn-load-terrain').onclick=()=>{
+        Mesh2DDialog.open();
+        document.querySelector('#mesh2d-modal [data-mtab="sources"]').click();
+        const source=document.getElementById('m2d-dtm-source');
+        source.value='GEOTIFF';
+        source.dispatchEvent(new Event('change'));
+        document.getElementById('m2d-geotiff-file').click();
+    };
+    inpInput.addEventListener('change', async () => {
+        const files = Array.from(inpInput.files);
         inpInput.value = '';
-        if (!file) return;
+        if (!files.length) return;
         try {
-            window.showLoadingOverlay('Loading ' + file.name, 'Reading file…');
-            const text = await file.text();
-            window.updateLoadingOverlay(20, 'Parsing…');
-            // parse off the main thread so the UI stays responsive on large files
-            const model = await window.parseInpAsync(text);
-            window.hideLoadingOverlay();
-            if (!model.nodes.length && !model.mesh2DIndexed) {
-                alert('No nodes with coordinates found in the .inp file.');
+            window.showLoadingOverlay('Importando proyecto', 'Leyendo archivos locales…');
+            const loaded = await ProjectFiles.prepare(files);
+            window.updateLoadingOverlay(25, 'Validando red y malla…');
+            if (loaded.meshOnly) {
+                const sections=Object.create(null);
+                let section;
+                for(const raw of loaded.text.split('\n')) {
+                    const line=raw.split(';')[0].trim();
+                    if (!line) continue;
+                    if (line.startsWith('[')) {
+                        const name=line.slice(1,-1).toUpperCase();
+                        section=sections[name] ||= [];
+                    } else if (section) section.push(line.split(/\s+/));
+                }
+                const m=Mesh2DInp.parse(sections,loaded.text,Net.nodes);
+                if (Net.mesh2DIndexed && !confirm('¿Reemplazar la malla y sus vínculos?')) return;
+                Net.setIndexedMesh(m);
                 return;
             }
-            if (model.mesh2DIndexed && !model.nodes.some(n=>n.type !== "RAINGAGE")) window.loadModelIntoNetwork(model);
+            const model=await window.parseInpAsync(loaded.text);
+            if (!model.nodes.length && !model.mesh2DIndexed) throw Error('El proyecto no contiene nodos ni malla.');
+            if (model.mesh2DIndexed || Object.keys(loaded.bundle.files).length) model.inputBundle=loaded.bundle;
+            if (loaded.omitOutput) alert('Se desactivó la escritura HDF5. Los resultados 2D estarán disponibles en el mapa y en CSV.');
+            if (model.mesh2DIndexed && !model.nodes.some(n=>n.type!=='RAINGAGE')) window.loadModelIntoNetwork(model);
+            else if (loaded.crs && loaded.crs!=='EPSG:4326') await window.applyProjectionAndLoad(model,'utm',loaded.crs);
+            else if (loaded.crs) window.loadModelIntoNetwork(model);
             else window.openProjectionModal(model);
         } catch (err) {
-            window.hideLoadingOverlay();
-            alert('Failed to parse .inp file: ' + err.message);
-        }
+            alert('No se pudo importar el proyecto. '+err.message);
+        } finally { window.hideLoadingOverlay(); }
     });
 
     async function loadGitHubSample(filename) {

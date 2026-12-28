@@ -64,9 +64,9 @@
         let lo=Infinity,hi=-Infinity;
         const features=m.triangles.map((t,i)=>{
             const [a,b,c]=t.v;
-            const value=fieldName==='z'?(m.vertices[a].z+m.vertices[b].z+m.vertices[c].z)/3:values?.[i] ?? 0;
+            const value=fieldName==='z'?t.v.reduce((sum,j)=>sum+m.vertices[j].z,0)/t.v.length:values?.[i] ?? 0;
             lo=Math.min(lo,value); hi=Math.max(hi,value);
-            return {type:'Feature',properties:{i,value},geometry:{type:'Polygon',coordinates:[[coords[a],coords[b],coords[c],coords[a]]]}};
+            return {type:'Feature',properties:{i,value},geometry:{type:'Polygon',coordinates:[[...t.v.map(j=>coords[j]),coords[a]]]}};
         });
         const unit=fieldName==='speed'?' m/s':' m';
         const range=fieldName==='mesh'?'':lo.toFixed(4)+' – '+hi.toFixed(4)+unit;
@@ -77,7 +77,7 @@
         for (const row of m.vertexNodeMap) joins.push(coords[row.index]);
         for (const row of m.triangleNodeMap) {
             const ids=m.triangles[row.index].v;
-            joins.push([0,1].map(k=>ids.reduce((s,i)=>s+coords[i][k],0)/3));
+            joins.push([0,1].map(k=>ids.reduce((s,i)=>s+coords[i][k],0)/ids.length));
         }
         const set=(id,features)=>{
             const data={type:'FeatureCollection',features};
@@ -123,7 +123,7 @@
         if (!current || field.value==='off' || !map.getLayer(layers[0])) return;
         const feature=map.queryRenderedFeatures(e.point,{layers:[layers[0]]})[0];
         const cell=feature && current.triangles[feature.properties.i];
-        el('inspect').textContent=cell ? 'T '+feature.properties.i+' · V '+cell.v.join(', ') +
+        el('inspect').textContent=cell ? (cell.v.length===4?'Q ':'T ')+feature.properties.i+' · V '+cell.v.join(', ') +
             (field.value==='mesh'?' · n '+cell.n:' · '+Number(feature.properties.value).toFixed(4)) : '';
     });
     el('results').onclick=()=>{

@@ -1013,10 +1013,12 @@
                 subcatchments: model.subcatchments || [],
                 timeseries: model.timeseries || {},
                 mesh2DIndexed: model.mesh2DIndexed || null,
+                inputBundle: model.inputBundle || null,
                 rawSections: model.rawSections || {},
                 importedLayers: model.importedLayers || []
             };
             Net.loadState(state, true);
+            if(Net.inputBundle && !Net.inputBundle.baseline) Net.inputBundle.baseline=inpExporter.generateInp(Net,false);
             window.App.importedLayers = Net.importedLayers || [];
         } else {
             // merge: add with fresh unique ids when colliding
@@ -1102,7 +1104,7 @@
         return new Promise((resolve, reject) => {
             let worker = null;
             try {
-                worker = new Worker('parseWorker.js?v=mesh2-' + (typeof BUILD_STAMP !== 'undefined' ? BUILD_STAMP : Date.now()));
+                worker = new Worker('parseWorker.js?v=mesh3-' + (typeof BUILD_STAMP !== 'undefined' ? BUILD_STAMP : Date.now()));
             } catch (e) {
                 try { resolve(window.inpParser.parse(text)); }
                 catch (err) { reject(err); }
@@ -1308,7 +1310,7 @@
         return new Promise((resolve, reject) => {
             let worker = null;
             try {
-                simWorker = worker = new Worker('simWorker.js?v=mesh1-' + (typeof BUILD_STAMP !== 'undefined' && BUILD_STAMP !== 'dev' ? BUILD_STAMP : 'ec79ccb5'));
+                simWorker = worker = new Worker('simWorker.js?v=mesh3-' + (typeof BUILD_STAMP !== 'undefined' && BUILD_STAMP !== 'dev' ? BUILD_STAMP : 'ec79ccb5'));
             } catch (e) {
                 reject(e);
                 return;
@@ -1371,8 +1373,10 @@
                             phase: msg.phase || null,
                             at: Date.now()
                         };
-                        if (msg.phase === 'report' && bannerText) {
-                            bannerText.textContent = 'Writing report ...';
+                        if (bannerText) {
+                            const labels={validar:'Validando archivos…',motor:'Cargando motor…',abrir:'Abriendo modelo…',
+                                inicializar:'Inicializando modelo…',iniciar:'Iniciando simulación…',report:'Generando informe…'};
+                            bannerText.textContent = labels[msg.phase] || 'Simulando…';
                         }
                     }
                 } else if (msg.type === 'log') {
@@ -1404,7 +1408,7 @@
                 if (simWorker === worker) { simWorker = null; cancelRun = null; }
                 reject(new Error(e.message || 'Simulation worker failed to start.'));
             };
-            worker.postMessage({ type: 'run', inpText, targetDurationMs, surface });
+            worker.postMessage({ type: 'run', inpText, targetDurationMs, surface, files:Net.inputBundle?.files });
         });
     }
 

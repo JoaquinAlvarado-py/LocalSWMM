@@ -71,6 +71,9 @@
                         <button id="btn-load-file" class="tb-menu-item">Open Model (.json)…</button>
                         <button id="btn-load-local" class="tb-menu-item">Load from Browser Storage</button>
                         <button id="btn-load-inp" class="tb-menu-item">Import SWMM .inp Model…</button>
+                        <button id="btn-load-bundle" class="tb-menu-item">Proyecto acoplado · .inp + .2dm + .dat…</button>
+                        <button id="btn-load-mesh" class="tb-menu-item">Malla OpenSWMM · .2dm…</button>
+                        <button id="btn-load-terrain" class="tb-menu-item">Terreno GeoTIFF · .tif…</button>
                         <button id="btn-import-shp" class="tb-menu-item">Import GIS Shapefile (.zip)…</button>
                         <button id="btn-import-dxf" class="tb-menu-item">Import CAD Drawing (.dxf)…</button>
                         <button id="btn-sample-web" class="tb-menu-item">Load Sample: Bellinge Web</button>
@@ -736,7 +739,7 @@
     </div>
 
     <!-- Hidden file inputs -->
-    <input type="file" id="inp-file-input" accept=".inp" class="hidden-input">
+    <input type="file" id="inp-file-input" multiple accept=".inp,.2dm,.dat" class="hidden-input">
     <input type="file" id="project-file-input" accept=".json,.oswmm,.geojson" class="hidden-input">
     <input type="file" id="shp-file-input" accept=".zip,.shp" class="hidden-input">
     <input type="file" id="dxf-file-input" accept=".dxf" class="hidden-input">
@@ -1119,11 +1122,12 @@
     <script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js" crossorigin="anonymous"></script>
 
     <!-- Application -->
-    <script src="mesh2dInp.js?v=3"></script>
-    <script src="mesh2dExport.js?v=2"></script>
+    <script src="projectFiles.js?v=1"></script>
+    <script src="mesh2dInp.js?v=4"></script>
+    <script src="mesh2dExport.js?v=3"></script>
     <script src="inpParser.js?v=16"></script>
-    <script src="inpExporter.js?v=17"></script>
-    <script src="network.js?v=17"></script>
+    <script src="inpExporter.js?v=18"></script>
+    <script src="network.js?v=18"></script>
     <script src="swmmOutParser.js?v=14"></script>
     <script src="street_view_overlay.js?v=14"></script>
     <!-- Superficie 2D y acoplamiento 1D–2D Modal -->
@@ -1263,7 +1267,7 @@
                 <p>Conecta un nodo de la red a un vértice o triángulo de la malla. Los índices empiezan en 0. Revisa cotas y áreas de intercambio antes de simular.</p>
                 <div class="mesh-row">
                     <select id="mesh-node" aria-label="Nodo"></select>
-                    <select id="mesh-kind" aria-label="Elemento"><option value="vertex">Vértice</option><option value="triangle">Triángulo</option></select>
+                    <select id="mesh-kind" aria-label="Elemento"><option value="vertex">Vértice</option><option value="triangle">Celda</option></select>
                     <input type="number" min="0" step="1" id="mesh-index" aria-label="Índice" placeholder="Índice">
                     <input type="number" min="0" step="any" id="mesh-cd" aria-label="Coeficiente" placeholder="Cd">
                     <input type="number" min="0" step="any" id="mesh-area" aria-label="Área en m²" placeholder="Área m²">
@@ -1282,7 +1286,7 @@
                 <label>Condiciones de borde · [2D_BOUNDARY_CONDITIONS]
                     <textarea id="mesh-boundary" rows="6" spellcheck="false" placeholder="0 1 WALL"></textarea>
                 </label>
-                <p>Triángulo, arista local (0–2), tipo y parámetro. Tipos admisibles: WALL, NORMAL_FLOW, SPECIFIED_STAGE, SPECIFIED_FLOW, TS_STAGE, TS_FLOW y RATING_CURVE. Revisa que la arista sea exterior y que las series o curvas existan.</p>
+                <p>Celda, arista local (0–2 o 0–3 en cuadriláteros), tipo y parámetro. Tipos admisibles: WALL, NORMAL_FLOW, SPECIFIED_STAGE, SPECIFIED_FLOW, TS_STAGE, TS_FLOW y RATING_CURVE. Revisa que la arista sea exterior y que las series o curvas existan.</p>
                 <label>Factor de paso · [2D_EDGE_CONVEYANCE]
                     <textarea id="mesh-conveyance" rows="4" spellcheck="false" placeholder="0 1 0.5"></textarea>
                 </label>
@@ -1322,14 +1326,14 @@
         <main>
             <p>Abre un INP con malla triangular 2D, con o sin red 1D. El modelo del mapa se conserva.</p>
             <div class="sf-row">
-                <input hidden type="file" id="sf-file" accept=".inp">
-                <button id="sf-load">Abrir INP</button>
+                <input hidden type="file" id="sf-file" multiple accept=".inp,.dat,.2dm">
+                <button id="sf-load">Abrir proyecto</button>
                 <button id="sf-demo">Ejemplo de lluvia</button>
                 <button id="sf-pair">Ejemplo acoplado</button>
                 <button id="sf-run" disabled>Simular</button>
             </div>
             <strong id="sf-name"></strong>
-            <div role="status" id="sf-status">Usa un INP autónomo con la malla y las series incorporadas.</div>
+            <div role="status" id="sf-status">Selecciona el INP junto con su malla .2dm y lluvia .dat, o un INP autónomo.</div>
             <progress hidden id="sf-progress" max="1"></progress>
             <section hidden id="sf-results">
                 <div id="sf-stats"></div>
@@ -1352,10 +1356,10 @@
             </section>
         </main>
     </dialog>
-    <script src="surface.js?v=3"></script>
+    <script src="surface.js?v=4"></script>
     <script src="results.js?v=19"></script>
     <script src="importers.js?v=15"></script>
-    <script src="app.js?v=21"></script>
+    <script src="app.js?v=22"></script>
     <script src="network3D.js?v=19"></script>
     <script src="tools.js?v=15"></script>
     <script src="profile.js?v=15"></script>
@@ -1367,15 +1371,15 @@
     <script src="quality.js?v=14"></script>
     <script src="aquifer.js?v=14"></script>
     <script src="snowpack.js?v=14"></script>
-    <script src="ui.js?v=18"></script>
+    <script src="ui.js?v=19"></script>
     <script src="vendor/triangle/triangle-loader.js?v=1"></script>
     <script src="mesh2dProj.js?v=1"></script>
     <script src="mesh2dPslg.js?v=1"></script>
     <script src="mesh2dTerrain.js?v=1"></script>
     <script src="mesh2dTriangle.js?v=1"></script>
-    <script src="mesh2dCoupling.js?v=2"></script>
+    <script src="mesh2dCoupling.js?v=3"></script>
     <script src="mesh2dDialog.js?v=2"></script>
-    <script src="mesh2dRender.js?v=1"></script>
+    <script src="mesh2dRender.js?v=2"></script>
     <script src="chile-core.js?v=2"></script>
     <script src="chile.js?v=2"></script>
 </body>

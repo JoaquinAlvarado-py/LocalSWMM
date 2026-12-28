@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import {readFileSync, readdirSync} from 'node:fs';
+import {join} from 'node:path';
+globalThis.self=globalThis.window=globalThis;
+for(const name of ['network','projectFiles','mesh2dInp','mesh2dExport','inpParser','inpExporter'])
+    new Function(readFileSync(new URL('../public/'+name+'.js',import.meta.url),'utf8'))();
+const file=(name,data)=>new File([data],name);
+const inp=file('demo.inp','[RAINGAGES]\nR VOLUME 0:01 1 FILE "test.dat" G MM\n[2D_MESH_FILE]\nFILE DEMO.2DM\n');
+const mesh=file('demo.2dm','[2D_VERTICES]\n0 0 1\n1 0 1\n1 1 1\n0 1 1\n[2D_QUADS]\n0 1 2 3 0.03\n');
+const dat=file('test.dat','G 2012 6 29 4 34 0.2\n');
+await assert.rejects(ProjectFiles.prepare([inp]),/DEMO.2DM/);
+await assert.rejects(ProjectFiles.prepare([inp,mesh]),/test.dat/);
+await assert.rejects(ProjectFiles.prepare([mesh,mesh]),/duplicado/);
+assert((await ProjectFiles.prepare([mesh])).meshOnly);
+const sample=await ProjectFiles.prepare([dat,mesh,inp]);
+assert.deepEqual(inpParser.parse(sample.text).mesh2DIndexed.triangles[0].v,[0,1,2,3]);
+assert.equal(sample.bundle.files['test.dat'],await dat.text());
+if(process.argv[2]) {
+    const dir=process.argv[2];
+    const files=readdirSync(dir).filter(f=>/\.(dat|inp|2dm)$/i.test(f)).map(f=>file(f,readFileSync(join(dir,f))));
+    const loaded=await ProjectFiles.prepare(files);
+    const model=inpParser.parse(loaded.text);
+    model.inputBundle=loaded.bundle;
+    Net.loadState(model,true,false);
+    Net.inputBundle.baseline=inpExporter.generateInp(Net,false);
+    Net.loadState(JSON.parse(JSON.stringify(Net.serialize())),true,false);
+    const output=inpExporter.generateInp(Net);
+    const m=inpParser.parse(output).mesh2DIndexed;
+    assert.equal(m.epsg,'EPSG:25832');
+    assert.equal(m.vertices.length,13968);
+    assert.equal(m.triangles.length,27628);
+    assert.equal(m.triangles.filter(c=>c.v.length===4).length,20);
+    assert.equal(m.vertexNodeMap.length,977);
+    assert.equal(m.triangleNodeMap.length,43);
+    assert.equal(m.extra['2D_BOUNDARY_CONDITIONS'].length,66);
+    assert(!output.includes('OUTPUT_FILE'));
+    assert(output.includes('rg_bellinge_2012-06-28_30.dat'));
+    assert.equal(Object.keys(Net.inputBundle.files).length,1);
+    assert.equal(Net.links.length,1044);
+    console.log('Bellinge: 27628 cells, 1020 connections, 66 boundaries, 1 DAT');
+}
+console.log('Import OK');

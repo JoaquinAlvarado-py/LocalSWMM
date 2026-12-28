@@ -1,5 +1,5 @@
 // Called inside simWorker before engine_end, while the surface router is live.
-function readSurface(M, engine) {
+function readSurface(M, engine, {count, quads}) {
     const allocated = [];
     function alloc(bytes) {
         const p = M._malloc(bytes);
@@ -28,9 +28,13 @@ function readSurface(M, engine) {
         }
         call('vertex_get_xyz_bulk', p, p + nv * 8, p + nv * 16);
         const x = copy(p, nv), y = copy(p + nv * 8, nv);
-        const triangles = new Uint32Array(3 * n);
+        if (n !== count) throw Error('El número de celdas no coincide con la malla importada.');
+        // The engine indexes triangles first, then native quadrilaterals. Its
+        // triangle getter rejects quads, whose four indices come from the input.
+        const nt = n - quads.length/4;
+        const triangles = new Uint32Array(3 * nt);
         const vertices = M.HEAP32.subarray(scratch / 4, scratch / 4 + 3);
-        for (let i = 0; i < n; i++) {
+        for (let i = 0; i < nt; i++) {
             call('triangle_get_vertices', i, scratch, scratch + 4, scratch + 8);
             triangles.set(vertices, 3 * i);
         }
@@ -45,7 +49,7 @@ function readSurface(M, engine) {
                boundaryIn, boundaryOut, evaporation] = copy(scratch, 10);
         call('get_continuity_error', scratch);
         const errorPct = copy(scratch, 1)[0] * 100;
-        return {x, y, triangles, depth, peak, speed, errorPct,
+        return {x, y, triangles, quads, depth, peak, speed, errorPct,
             balance: {initial, final, rain, surcharge, capture, outfallIn, outfallOut, boundaryIn, boundaryOut, evaporation}};
     } finally {
         for (const p of allocated) M._free(p);
