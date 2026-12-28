@@ -36,26 +36,36 @@ async function simulate(inpText, files) {
 }
 
 try {
-    if (process.argv[2]==='--original') {
+    const sample = process.argv[2]==='--sample';
+    if (sample || process.argv[2]==='--original') {
         const {join}=await import('node:path');
         const dir=process.argv[3];
         const names=['BellingeSWMM_v021_nopervious.inp','BellingeSWMM_v021_nopervious.2dm','rg_bellinge_2012-06-28_30.dat'];
         for (const lib of ['projectFiles','network','mesh2dInp','mesh2dExport','inpParser','inpExporter'])
             new Function(read('../public/'+lib+'.js'))();
-        const loaded=await ProjectFiles.prepare(names.map(name=>new File([readFileSync(join(dir,name))],name)));
+        const asset=name=>read("../public/sample_models/"+name);
+        const loaded=await ProjectFiles.prepare(sample ? [
+            new File([asset("BellingeSWMM_v021_web.inp"),"\n",asset("BellingeSWMM_v021_web_2d.txt")],"web.inp"),
+            new File([asset(names[1])],names[1])
+        ] : names.map(name=>new File([readFileSync(join(dir,name))],name)));
         const m=inpParser.parse(loaded.text);
         m.inputBundle=loaded.bundle;
         Net.loadState(m,true,false);
         Net.inputBundle.baseline=inpExporter.generateInp(Net,false);
         if (!process.argv.includes('--full')) {
-            Object.assign(Net.options,{startTime:'04:33:00',endTime:'04:36:00',reportStep:'00:01:00'});
+            if (sample) Object.assign(Net.options,{endDate:Net.options.startDate,startTime:'06:15:00',endTime:'06:26:00',reportStep:'00:01:00'});
+            else Object.assign(Net.options,{startTime:'04:33:00',endTime:'04:36:00',reportStep:'00:01:00'});
         }
         const result=await simulate(inpExporter.generateInp(Net),Net.inputBundle.files);
         console.log(result.balance);
         assert.equal(result.depth.length,27628);
         assert.equal(result.quads.length,80);
         assert.equal(result.triangles.length,27608*3);
-        assert(result.balance.rain>0 && result.balance.surcharge>0 && result.balance.capture>0);
+        if (sample) {
+            assert.equal(Net.mesh2DIndexed.vertexNodeMap.length + Net.mesh2DIndexed.triangleNodeMap.length,1020);
+            assert.equal(result.balance.rain,0);
+            assert(result.balance.surcharge + result.balance.outfallIn > 0);
+        } else assert(result.balance.rain>0 && result.balance.surcharge>0 && result.balance.capture>0);
         assert(Math.abs(result.errorPct)<0.01);
         process.exit(0);
     }

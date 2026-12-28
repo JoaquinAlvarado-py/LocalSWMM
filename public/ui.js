@@ -141,14 +141,22 @@
         } finally { window.hideLoadingOverlay(); }
     });
 
-    async function loadGitHubSample(filename) {
+    async function loadGitHubSample(filename, surface) {
         try {
             window.showLoadingOverlay('Loading ' + filename, 'Fetching file…');
-            const res = await fetch(`./sample_models/${filename}`);
-            if (!res.ok) throw new Error('Failed to fetch ' + filename + ' (Status: ' + res.status + ')');
-            const text = await res.text();
-            window.updateLoadingOverlay(20, 'Parsing…');
-            const model = await window.parseInpAsync(text);
+            async function getFile(name) {
+                const res = await fetch("./sample_models/" + name);
+                if (!res.ok) throw new Error("Failed to fetch " + name + " (" + res.status + ")");
+                return res.text();
+            }
+            const [input, config, mesh] = await Promise.all([getFile(filename),
+                ...(surface ? [getFile(surface.config), getFile(surface.mesh)] : [])]);
+            window.updateLoadingOverlay(20, "Parsing…");
+            const loaded = surface && await ProjectFiles.prepare([
+                new File([input, "\n", config], filename), new File([mesh], surface.mesh)
+            ]);
+            const model = await window.parseInpAsync(loaded ? loaded.text : input);
+            if (loaded) model.inputBundle = loaded.bundle;
             if (!model.nodes.length && !model.mesh2DIndexed) {
                 window.hideLoadingOverlay();
                 alert('No nodes with coordinates found in the .inp file.');
@@ -168,7 +176,9 @@
         }
     }
 
-    document.getElementById('btn-sample-web').addEventListener('click', () => loadGitHubSample('BellingeSWMM_v021_web.inp'));
+    document.getElementById('btn-sample-web').addEventListener('click', () => loadGitHubSample('BellingeSWMM_v021_web.inp', {
+        config: 'BellingeSWMM_v021_web_2d.txt', mesh: 'BellingeSWMM_v021_nopervious.2dm'
+    }));
     document.getElementById('btn-sample-self').addEventListener('click', () => loadGitHubSample('BellingeSWMM_v021_selfcontained.inp'));
     document.getElementById('btn-sample-noper').addEventListener('click', () => loadGitHubSample('BellingeSWMM_v021_nopervious.inp'));
 
